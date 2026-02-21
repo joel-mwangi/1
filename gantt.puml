@@ -1,0 +1,51 @@
+@startgantt
+title Homebase Project Gantt Chart (Estimated in Months)
+
+Project starts 2026-03-01
+saturday are closed
+sunday are closed
+
+-- Phase 1: Discovery & Design --
+[Requirements, Scope & Product Planning] as [P1] lasts 1 month
+[Architecture, ERD, UML, API Contracts] as [P2] lasts 1 month
+[P2] starts at [P1]'s end
+
+-- Phase 2: Core Platform Development --
+[Backend Core (Auth, Roles, Listings, Bookings)] as [P3] lasts 2 months
+[Frontend Core (Dashboards, Flows, State)] as [P4] lasts 2 months
+[P3] starts at [P2]'s end
+[P4] starts at [P2]'s end
+
+-- Phase 3: Advanced Modules --
+[Payments + Escrow + Webhooks] as [P5] lasts 1 month
+[Messaging + Community + Support] as [P6] lasts 1 month
+[Verification + Admin + Reporting] as [P7] lasts 1 month
+[P5] starts at [P3]'s end
+[P6] starts at [P4]'s end
+[P7] starts at [P3]'s end
+
+-- Phase 4: Stabilization --
+[System Integration + Security Hardening] as [P8] lasts 1 month
+[Quality Assurance (Unit, Integration, UAT)] as [P9] lasts 1 month
+[P8] starts at [P5]'s end
+[P9] starts at [P8]'s end
+
+-- Phase 5: Release --
+[Deployment & Production Readiness\n(Vercel + Render)] as [P10] lasts 1 month
+[Hypercare, Monitoring & Iterative Fixes] as [P11] lasts 1 month
+[P10] starts at [P9]'s end
+[P11] starts at [P10]'s end
+
+[P1] is colored in LightBlue
+[P2] is colored in LightBlue
+[P3] is colored in LightGreen
+[P4] is colored in LightGreen
+[P5] is colored in Wheat
+[P6] is colored in Wheat
+[P7] is colored in Wheat
+[P8] is colored in LightSalmon
+[P9] is colored in LightCoral
+[P10] is colored in Plum
+[P11] is colored in LightGray
+
+@endgantt

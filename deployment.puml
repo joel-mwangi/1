@@ -1,0 +1,57 @@
+@startuml Homebase_Deployment_Implemented
+title Homebase Deployment Diagram (Implemented Stack on Vercel + Render)
+left to right direction
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+
+actor "User" as User
+actor "Admin/Landlord/Student" as Staff
+
+cloud "Vercel" as Vercel {
+  node "Frontend Runtime" as Frontend {
+    artifact "Next.js Web App\n(frontend/)" as UIPages
+    artifact "NextAuth Route\n/app/api/auth/[...nextauth]" as NextApi
+  }
+}
+
+cloud "Render" as Render {
+  node "Backend Runtime" as Backend {
+    artifact "Gunicorn + Django REST API\n(backend/)" as DjangoAPI
+    artifact "Celery Worker" as CeleryWorker
+    artifact "Celery Beat\n(django-celery-beat scheduler)" as CeleryBeat
+    database "SQLite DB\nbackend/db.sqlite3 (default)" as Sqlite
+    folder "Local Media Storage\nMEDIA_ROOT=/backend/media" as Media
+  }
+}
+
+cloud "External Services" as External {
+  artifact "M-Pesa API" as Mpesa
+  artifact "OAuth Providers\nGoogle/Facebook/GitHub" as OAuth
+  artifact "Redis\n(CELERY_BROKER_URL / RESULT_BACKEND)" as Redis
+  artifact "Email Console Backend\n(Django console output)" as EmailConsole
+}
+
+User --> UIPages : HTTPS
+Staff --> UIPages : HTTPS
+UIPages --> DjangoAPI : HTTPS REST/JSON\nNEXT_PUBLIC_API_URL
+NextApi --> DjangoAPI : Server-to-server calls
+
+DjangoAPI --> Sqlite : ORM / SQL
+DjangoAPI --> Media : upload/read files
+DjangoAPI --> Redis : enqueue async tasks
+CeleryWorker --> Redis : consume tasks
+CeleryBeat --> Redis : publish scheduled tasks
+CeleryWorker --> Sqlite : updates / side effects
+
+DjangoAPI --> Mpesa : STK push / payment ops
+Mpesa --> DjangoAPI : webhook callback\n/payments/mpesa/stk-callback/
+DjangoAPI --> OAuth : social login flow
+DjangoAPI --> EmailConsole : password reset / notifications
+CeleryWorker --> EmailConsole : async notifications
+
+note bottom of Backend
+Deployment targets are Vercel (frontend) and Render (backend).
+Internal components shown are limited to what is implemented in the repo.
+end note
+
+@enduml

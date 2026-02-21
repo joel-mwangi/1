@@ -1,0 +1,37 @@
+Django==5.2.6
+djangorestframework==3.15.2
+drf-nested-routers==0.94.2
+djangorestframework-simplejwt==5.3.1
+django-cors-headers==4.4.0
+django-extensions==3.2.3
+djoser==2.2.2
+social-auth-app-django==5.4.1
+dj-rest-auth==6.0.0
+python-decouple==3.8
+requests==2.32.3
+django-filter==24.2
+Pillow==10.4.0
+python-dotenv==1.0.1
+
+# M-Pesa Integration
+django-mpesa==2.0.14
+mpesa-python-sdk==1.0.0
+cryptography==43.0.0
+
+# Testing dependencies removed
+
+# Database
+psycopg2-binary==2.9.10
+redis==5.0.8
+
+# Development
+black==24.8.0
+isort==5.13.2
+flake8==7.1.0
+
+# IP address detection
+
+# Celery for background tasks
+celery==5.3.4
+django-celery-beat>=2.7.0,<3.0
+kombu==5.3.4

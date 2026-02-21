@@ -1,0 +1,114 @@
+@startuml Use Case Diagram
+left to right direction
+
+skinparam backgroundColor #FEFEFE
+skinparam usecase {
+  BackgroundColor #LightBlue
+  BorderColor #000000
+  BorderThickness 2
+}
+skinparam actor {
+  BackgroundColor #LightGreen
+  BorderColor #000000
+}
+skinparam packageStyle rectangle
+
+' Primary Actors (Defined first)
+actor Student
+actor Landlord
+actor Admin
+
+' Supporting/Secondary Actor (Defined for the right side)
+actor "Payment Gateway (M-Pesa)" as PaymentGateway
+
+rectangle "Homebase Platform" as HB #White {
+  rectangle "Auth & Profile" #LightYellow {
+    usecase "Register Account" as UC1
+    usecase "Login" as UC2
+    usecase "Update Profile" as UC3
+    usecase "Upload Verification Documents" as UC4
+  }
+
+  rectangle "Listing Management" #LightCyan {
+    usecase "Create Listing" as UC5
+    usecase "Edit Listing" as UC6
+    usecase "View Listings" as UC7
+    usecase "Search Listings" as UC8
+  }
+
+  rectangle "Booking, Payments & Maintenance" #LightGreen {
+    usecase "Submit Booking Application" as UC9
+    usecase "Make Payment" as UC10
+    usecase "Release Escrow" as UC11
+    usecase "Request Maintenance" as UC12
+    usecase "Manage Maintenance Workflow" as UC24
+  }
+
+  rectangle "Community & Messaging" #LightPink {
+    usecase "Post in Community" as UC13
+    usecase "Comment on Post" as UC14
+    usecase "Send Message" as UC15
+    usecase "Start Conversation" as UC16
+  }
+
+  rectangle "Support Operations" #LightGray {
+    usecase "Submit Support Ticket" as UC17
+    usecase "Manage Tours & Inspections" as UC19
+  }
+
+  rectangle "Admin Functions" #LightCoral {
+    usecase "Manage Platform Settings" as UC20
+    usecase "Review Verifications" as UC21
+    usecase "Monitor Activity" as UC22
+    usecase "Manage Users & Roles" as UC23
+  }
+}
+
+' --- RELATIONSHIPS ---
+
+' Primary Actors point TO the use cases (Left to Right)
+Student --> UC1
+Student --> UC2
+Student --> UC3
+Student --> UC4
+Student --> UC7
+Student --> UC8
+Student --> UC9
+Student --> UC10
+Student --> UC12
+Student --> UC13
+Student --> UC14
+Student --> UC15
+Student --> UC16
+Student --> UC17
+Student --> UC19
+
+Landlord --> UC1
+Landlord --> UC2
+Landlord --> UC3
+Landlord --> UC5
+Landlord --> UC6
+Landlord --> UC7
+Landlord --> UC8
+Landlord --> UC11
+Landlord --> UC13
+Landlord --> UC14
+Landlord --> UC15
+Landlord --> UC16
+Landlord --> UC17
+Landlord --> UC19
+Landlord --> UC21
+Landlord --> UC24
+
+Admin --> UC20
+Admin --> UC21
+Admin --> UC22
+Admin --> UC23
+Admin --> UC11
+Admin --> UC24
+
+' Supporting Actor: Use cases point TO the actor (or reverse the arrow)
+' This forces PaymentGateway to the RIGHT
+UC10 --> PaymentGateway
+
+@enduml
