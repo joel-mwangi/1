@@ -56,6 +56,14 @@ export default function StudentMaintenancePage() {
     return listing.title || "Booked Unit";
   };
 
+  const getUnitImage = (listing) => {
+    return (
+      listing?.image ||
+      (Array.isArray(listing?.images) && listing.images.length > 0 ? listing.images[0] : null) ||
+      "/placeholder.png"
+    );
+  };
+
   useEffect(() => {
     if (!session?.accessToken) return;
     loadData();
@@ -275,6 +283,13 @@ export default function StudentMaintenancePage() {
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Unit (Auto-filled)</label>
+                {selectedBooking?.listing && (
+                  <img
+                    src={getUnitImage(selectedBooking.listing)}
+                    alt={getUnitLabel(selectedBooking)}
+                    className="w-24 h-16 rounded border border-gray-200 object-cover mb-2"
+                  />
+                )}
                 <input
                   type="text"
                   value={selectedBooking ? getUnitLabel(selectedBooking) : ""}
@@ -353,7 +368,16 @@ export default function StudentMaintenancePage() {
                   </div>
                   <p className="text-sm text-gray-600 mt-2">{request.description}</p>
                   {request.listing?.title && (
-                    <p className="text-xs text-gray-500 mt-2">Unit: {request.listing.title}</p>
+                    <div className="mt-2 flex items-start gap-3">
+                      <img
+                        src={getUnitImage(request.listing)}
+                        alt={request.listing.title}
+                        className="w-16 h-12 rounded border border-gray-200 object-cover"
+                      />
+                      <p className="text-xs text-gray-500 mt-1">
+                        Unit: {request.listing.unit_number || request.listing.title}
+                      </p>
+                    </div>
                   )}
                   {request.scheduled_at && (
                     <p className="text-xs text-blue-700 mt-2">
@@ -369,3 +393,4 @@ export default function StudentMaintenancePage() {
     </DashboardLayout>
   );
 }
+

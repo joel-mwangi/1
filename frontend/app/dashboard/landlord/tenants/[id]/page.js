@@ -1,4 +1,7 @@
-"use client";
+'use client';
+
+import { toast } from 'react-toastify';
+import { getFriendlyErrorMessage } from '@/utils/errorHandling';
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
@@ -38,7 +41,8 @@ export default function TenantDetailPage() {
       const data = await response.json();
       setBooking(data);
     } catch (fetchError) {
-      setError(fetchError.message);
+      setError(getFriendlyErrorMessage(fetchError, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(fetchError, 'Something went wrong. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -92,3 +96,4 @@ export default function TenantDetailPage() {
     </RoleProtectedLayout>
   );
 }
+

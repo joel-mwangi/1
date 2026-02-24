@@ -1,4 +1,7 @@
-"use client";
+'use client';
+
+import { toast } from 'react-toastify';
+import { getApiErrorMessage, getFriendlyErrorMessage } from '@/utils/errorHandling';
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import DashboardLayout from '@/components/dashboard/DashboardLayout';
@@ -26,7 +29,7 @@ export default function LandlordSupportPage() {
           'Authorization': `Bearer ${session.accessToken}`,
         },
       });
-      if (!response.ok) throw new Error('Failed to fetch support tickets');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       const data = await response.json();
       
       // Ensure data is an array
@@ -41,7 +44,8 @@ export default function LandlordSupportPage() {
       }
     } catch (error) {
       console.error('Error fetching tickets:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
       setTickets([]); // Ensure tickets is always an array
     } 
   };
@@ -58,13 +62,14 @@ export default function LandlordSupportPage() {
         body: JSON.stringify(newTicket),
       });
 
-      if (!response.ok) throw new Error('Failed to create ticket');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       setNewTicket({ title: '', description: '', priority: 'medium' });
       setShowNewTicketForm(false);
       fetchTickets();
     } catch (error) {
       console.error('Error creating ticket:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -81,12 +86,13 @@ export default function LandlordSupportPage() {
         body: JSON.stringify({ content: newMessage }),
       });
 
-      if (!response.ok) throw new Error('Failed to send message');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       setNewMessage('');
       fetchTickets();
     } catch (error) {
       console.error('Error sending message:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -304,3 +310,4 @@ export default function LandlordSupportPage() {
     </DashboardLayout>
   );
 }
+

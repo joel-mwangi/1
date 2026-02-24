@@ -1,5 +1,7 @@
 'use client';
 import { useState } from 'react';
+import { toast } from 'react-toastify';
+import { getFriendlyErrorMessage } from '@/utils/errorHandling';
 
 export default function TourRequestModal({ listing, session, onClose, onSuccess }) {
   const [selectedDates, setSelectedDates] = useState(['', '', '']);
@@ -47,7 +49,9 @@ export default function TourRequestModal({ listing, session, onClose, onSuccess 
     const requestedDates = selectedDates.filter(date => date.trim() !== '');
 
     if (requestedDates.length === 0) {
-      setError('Please select at least one preferred date');
+      const message = 'Please select at least one preferred date';
+      setError(message);
+      toast.info(message);
       return;
     }
 
@@ -55,7 +59,9 @@ export default function TourRequestModal({ listing, session, onClose, onSuccess 
     const now = new Date();
     for (const date of requestedDates) {
       if (new Date(date) <= now) {
-        setError('All dates must be in the future');
+        const message = 'All dates must be in the future';
+        setError(message);
+        toast.info(message);
         return;
       }
     }
@@ -65,7 +71,7 @@ export default function TourRequestModal({ listing, session, onClose, onSuccess 
 
     try {
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/agents/tours/`,
+        `${process.env.NEXT_PUBLIC_API_URL}/api/landlord/tours/`,
         {
           method: 'POST',
           headers: {
@@ -82,15 +88,20 @@ export default function TourRequestModal({ listing, session, onClose, onSuccess 
 
       if (!response.ok) {
         const errorData = await response.json();
-        setError(getFriendlyTourError(response.status, errorData));
+        const message = getFriendlyTourError(response.status, errorData);
+        setError(message);
+        toast.error(message);
         return;
       }
 
+      toast.success('Tour request submitted successfully.');
       if (onSuccess) onSuccess();
       if (onClose) onClose();
     } catch (error) {
       console.error('Error requesting tour:', error);
-      setError(error.message);
+      const message = getFriendlyErrorMessage(error, 'Failed to request tour.');
+      setError(message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
@@ -207,3 +218,4 @@ export default function TourRequestModal({ listing, session, onClose, onSuccess 
     </div>
   );
 }
+

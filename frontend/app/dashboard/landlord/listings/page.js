@@ -6,6 +6,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardLayout from '@/components/dashboard/DashboardLayout';
 import { landlordSidebarItems } from '../page';
 import { Eye, Edit, Trash2, Power, PowerOff, Wrench, Search, Plus, MapPin, Bed, Bath } from 'lucide-react';
+import { toast } from 'react-toastify';
+import { getApiErrorMessage, getFriendlyErrorMessage } from '@/utils/errorHandling';
 
 export default function ListingsPage() {
   const { data: session } = useSession();
@@ -37,18 +39,20 @@ export default function ListingsPage() {
 
   const fetchProperties = async () => {
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/agents/properties/`, {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/landlord/properties/`, {
         headers: {
           Authorization: `Bearer ${session.accessToken}`,
         },
       });
 
-      if (!response.ok) throw new Error('Failed to fetch properties');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, 'Failed to load properties.'));
       const data = await response.json();
       setProperties(Array.isArray(data) ? data : []);
     } catch (fetchError) {
       console.error('Error fetching properties:', fetchError);
-      setError(fetchError.message);
+      const message = getFriendlyErrorMessage(fetchError, 'Failed to load properties.');
+      setError(message);
+      toast.error(message);
     }
   };
 
@@ -64,12 +68,14 @@ export default function ListingsPage() {
           'Authorization': `Bearer ${session.accessToken}`,
         },
       });
-      if (!response.ok) throw new Error('Failed to fetch listings');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, 'Failed to load listings.'));
       const data = await response.json();
       setListings(data);
     } catch (error) {
       console.error('Error fetching listings:', error);
-      setError(error.message);
+      const message = getFriendlyErrorMessage(error, 'Failed to load listings.');
+      setError(message);
+      toast.error(message);
     }
   };
 
@@ -84,11 +90,14 @@ export default function ListingsPage() {
         body: JSON.stringify({ status: newStatus }),
       });
 
-      if (!response.ok) throw new Error('Failed to update listing status');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, 'Failed to update listing status.'));
       fetchListings(); // Refresh the list
+      toast.success('Listing status updated.');
     } catch (error) {
       console.error('Error updating listing:', error);
-      setError(error.message);
+      const message = getFriendlyErrorMessage(error, 'Failed to update listing status.');
+      setError(message);
+      toast.error(message);
     }
   };
 
@@ -103,11 +112,14 @@ export default function ListingsPage() {
         },
       });
 
-      if (!response.ok) throw new Error('Failed to delete listing');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, 'Failed to delete listing.'));
       fetchListings(); // Refresh the list
+      toast.success('Listing deleted.');
     } catch (error) {
       console.error('Error deleting listing:', error);
-      setError(error.message);
+      const message = getFriendlyErrorMessage(error, 'Failed to delete listing.');
+      setError(message);
+      toast.error(message);
     }
   };
 
@@ -230,6 +242,13 @@ export default function ListingsPage() {
                       {listing.status.charAt(0).toUpperCase() + listing.status.slice(1)}
                     </span>
                   </div>
+                  <div className="absolute top-3 left-3">
+                    <span className={`px-3 py-1 rounded-full text-xs font-semibold shadow-sm ${
+                      listing.verified ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-amber-100 text-amber-800 border border-amber-200'
+                    }`}>
+                      {listing.verified ? 'Verified' : 'Unverified'}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="p-5">
@@ -330,3 +349,5 @@ export default function ListingsPage() {
     </DashboardLayout>
   );
 }
+
+

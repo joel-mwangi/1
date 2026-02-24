@@ -97,8 +97,8 @@ class AdminSupportTicketViewSet(viewsets.ModelViewSet):
                 ).values_list('ticket_type', 'count')
             ),
             
-            # Agent workload
-            'tickets_by_agent': list(
+            # Assignee workload
+            'tickets_by_assignee': list(
                 SupportTicket.objects.filter(
                     assigned_to__isnull=False,
                     status__in=['open', 'in_progress']
@@ -144,7 +144,7 @@ class AdminSupportTicketViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def bulk_assign(self, request):
-        """Bulk assign tickets to agents"""
+        """Bulk assign tickets to admins"""
         if not request.user.role == 'admin':
             return Response({'error': 'Admin access required'}, status=status.HTTP_403_FORBIDDEN)
         

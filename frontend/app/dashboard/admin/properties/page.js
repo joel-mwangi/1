@@ -1,4 +1,7 @@
-"use client";
+'use client';
+
+import { toast } from 'react-toastify';
+import { getApiErrorMessage, getFriendlyErrorMessage } from '@/utils/errorHandling';
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import DashboardLayout from '@/components/dashboard/DashboardLayout';
@@ -8,30 +11,60 @@ import { Home, CheckCircle, XCircle, AlertTriangle, Search, Filter, MoreVertical
 export default function PropertiesPage() {
   const { data: session } = useSession();
   const [properties, setProperties] = useState([]);
+  const [landlords, setLandlords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('all'); // all, available, booked, inactive, pending
+  const [landlordFilter, setLandlordFilter] = useState('all');
 
   useEffect(() => {
     if (session) {
       fetchProperties();
     }
-  }, [session, filter]);
+  }, [session, filter, landlordFilter]);
+
+  useEffect(() => {
+    if (session) {
+      fetchLandlords();
+    }
+  }, [session]);
 
   const fetchProperties = async () => {
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/admin/properties/?status=${filter}`, {
+      const params = new URLSearchParams({ status: filter });
+      if (landlordFilter !== 'all') {
+        params.set('landlord_id', landlordFilter);
+      }
+
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/admin/properties/?${params.toString()}`, {
         headers: {
           'Authorization': `Bearer ${session.accessToken}`,
         },
       });
-      if (!response.ok) throw new Error('Failed to fetch properties');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       const data = await response.json();
       setProperties(data);
     } catch (error) {
       console.error('Error fetching properties:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     } 
+  };
+
+  const fetchLandlords = async () => {
+    try {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/admin/users/?role=landlord`, {
+        headers: {
+          'Authorization': `Bearer ${session.accessToken}`,
+        },
+      });
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
+      const data = await response.json();
+      setLandlords(Array.isArray(data) ? data : []);
+    } catch (error) {
+      console.error('Error fetching landlords:', error);
+      toast.error(getFriendlyErrorMessage(error, 'Could not load landlords for filtering.'));
+    }
   };
 
   const handleStatusChange = async (propertyId, newStatus) => {
@@ -45,11 +78,12 @@ export default function PropertiesPage() {
         body: JSON.stringify({ status: newStatus }),
       });
 
-      if (!response.ok) throw new Error('Failed to update property status');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       fetchProperties(); // Refresh the list
     } catch (error) {
       console.error('Error updating property:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -64,11 +98,12 @@ export default function PropertiesPage() {
         body: JSON.stringify({ verified }),
       });
 
-      if (!response.ok) throw new Error('Failed to update property verification');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       fetchProperties(); // Refresh the list
     } catch (error) {
       console.error('Error updating property verification:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -112,6 +147,18 @@ export default function PropertiesPage() {
               <option value="booked">Booked</option>
               <option value="inactive">Inactive</option>
               <option value="pending">Pending Verification</option>
+            </select>
+            <select
+              value={landlordFilter}
+              onChange={(e) => setLandlordFilter(e.target.value)}
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            >
+              <option value="all">All Landlords</option>
+              {landlords.map((landlord) => (
+                <option key={landlord.id} value={landlord.id}>
+                  {landlord.name || landlord.email}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -264,3 +311,4 @@ export default function PropertiesPage() {
     </DashboardLayout>
   );
 }
+

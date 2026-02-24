@@ -1,4 +1,7 @@
-"use client";
+'use client';
+
+import { toast } from 'react-toastify';
+import { getFriendlyErrorMessage } from '@/utils/errorHandling';
 import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import DashboardLayout from "@/components/dashboard/DashboardLayout";
@@ -14,6 +17,7 @@ export const landlordSidebarItems = [
   { label: "Properties", href: "/dashboard/landlord/properties", icon: "🏢" },
   { label: "My Listings", href: "/dashboard/landlord/listings", icon: "🏠" },
   { label: "Applications", href: "/dashboard/landlord/applications", icon: "📝" },
+  { label: "Tours", href: "/dashboard/landlord/tours", icon: "🗓️" },
   { label: "Tenants", href: "/dashboard/landlord/tenants", icon: "👥" },
   { label: "Community", href: "/dashboard/landlord/community", icon: <Users className="w-5 h-5" /> },
   { label: "Payments", href: "/dashboard/landlord/payments", icon: "💰" },
@@ -68,7 +72,8 @@ export default function LandlordDashboard() {
         setRecentApplications(applicationsData);
       } catch (error) {
         console.error("Error fetching dashboard data:", error);
-        setError(error.message);
+        setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
       }
     };
 
@@ -297,3 +302,4 @@ export default function LandlordDashboard() {
     </RoleProtectedLayout>
   );
 }  
+

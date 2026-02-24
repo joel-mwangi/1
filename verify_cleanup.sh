@@ -65,69 +65,24 @@ echo ""
 echo "🎨 Frontend Verification"
 echo "----------------------"
 
-# Check for mock data comments
-echo -n "Checking for mock data in verification page... "
-if grep -q "Mock data for now" frontend/app/dashboard/agent/verification/page.js; then
+# Check that agent dashboard pages are removed
+echo -n "Checking that dashboard/agent pages are removed... "
+if [ -d "frontend/app/dashboard/agent" ]; then
     echo -e "${RED}❌ FOUND${NC}"
-    echo "   Mock data comment should be removed"
+    echo "   frontend/app/dashboard/agent should not exist"
     ISSUES=$((ISSUES + 1))
 else
     echo -e "${GREEN}✅ REMOVED${NC}"
 fi
 
-echo -n "Checking for mock data in students page... "
-if grep -q "Mock data for now" frontend/app/dashboard/agent/students/page.js; then
+# Check that frontend uses landlord API namespace
+echo -n "Checking for stale /api/agents/ frontend calls... "
+if rg -n "/api/agents/" frontend >/dev/null 2>&1; then
     echo -e "${RED}❌ FOUND${NC}"
-    echo "   Mock data comment should be removed"
+    echo "   Replace /api/agents/ calls with /api/landlord/"
     ISSUES=$((ISSUES + 1))
 else
-    echo -e "${GREEN}✅ REMOVED${NC}"
-fi
-
-echo -n "Checking for mock data in landlords page... "
-if grep -q "Mock data for now" frontend/app/dashboard/agent/landlords/page.js; then
-    echo -e "${RED}❌ FOUND${NC}"
-    echo "   Mock data comment should be removed"
-    ISSUES=$((ISSUES + 1))
-else
-    echo -e "${GREEN}✅ REMOVED${NC}"
-fi
-
-# Check for unused imports
-echo -n "Checking for unused Users import... "
-if grep -q "Users," frontend/app/dashboard/landlord/agents/page.js; then
-    echo -e "${RED}❌ FOUND${NC}"
-    echo "   Users import should be removed (unused)"
-    ISSUES=$((ISSUES + 1))
-else
-    echo -e "${GREEN}✅ REMOVED${NC}"
-fi
-
-echo -n "Checking for unused MoreVertical import... "
-if grep -q "MoreVertical," frontend/app/dashboard/landlord/agents/page.js; then
-    echo -e "${RED}❌ FOUND${NC}"
-    echo "   MoreVertical import should be removed (unused)"
-    ISSUES=$((ISSUES + 1))
-else
-    echo -e "${GREEN}✅ REMOVED${NC}"
-fi
-
-echo -n "Checking for unused Image import... "
-if grep -q "Image," frontend/app/dashboard/agent/verification/page.js; then
-    echo -e "${RED}❌ FOUND${NC}"
-    echo "   Image import should be removed (unused)"
-    ISSUES=$((ISSUES + 1))
-else
-    echo -e "${GREEN}✅ REMOVED${NC}"
-fi
-
-# Check for TODO comments (should be present)
-echo -n "Checking for TODO comments in verification page... "
-if grep -q "TODO:" frontend/app/dashboard/agent/verification/page.js; then
-    echo -e "${GREEN}✅ PRESENT${NC}"
-else
-    echo -e "${YELLOW}⚠️  MISSING${NC}"
-    echo "   TODO comments should document required backend endpoints"
+    echo -e "${GREEN}✅ CLEAN${NC}"
 fi
 
 echo ""
@@ -139,7 +94,7 @@ if [ $ISSUES -eq 0 ]; then
     echo ""
     echo "Summary:"
     echo "  • Backend: All dead code removed"
-    echo "  • Frontend: All mock data removed"
+    echo "  • Frontend: Agent dashboard removed"
     echo "  • Imports: All unused imports cleaned"
     echo "  • Logging: Properly implemented"
     echo ""

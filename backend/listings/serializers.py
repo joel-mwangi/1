@@ -127,10 +127,8 @@ class MaintenanceRequestSerializer(serializers.ModelSerializer):
         queryset=Listing.objects.all(),
         write_only=True
     )
-    assigned_agent = UserSerializer(read_only=True)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     priority_display = serializers.CharField(source='get_priority_display', read_only=True)
-    agent_urgency_level_display = serializers.CharField(source='get_agent_urgency_level_display', read_only=True)
 
     class Meta:
         model = MaintenanceRequest

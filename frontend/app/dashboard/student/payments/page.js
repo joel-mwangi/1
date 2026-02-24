@@ -1,4 +1,5 @@
 'use client';
+import { getFriendlyErrorMessage } from '@/utils/errorHandling';
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import DashboardLayout from '@/components/dashboard/DashboardLayout';
@@ -56,7 +57,8 @@ export default function StudentPayments() {
       setPayments(data);
     } catch (error) {
       console.error('Error fetching payments:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -458,3 +460,4 @@ export default function StudentPayments() {
     </DashboardLayout>
   );
 }
+

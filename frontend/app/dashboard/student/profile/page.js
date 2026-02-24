@@ -1,4 +1,7 @@
-"use client";
+'use client';
+
+import { toast } from 'react-toastify';
+import { getFriendlyErrorMessage } from '@/utils/errorHandling';
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import DashboardLayout from '@/components/dashboard/DashboardLayout';
@@ -149,7 +152,8 @@ export default function StudentProfilePage() {
       setTimeout(() => setSuccess(''), 5000);
     } catch (error) {
       console.error('Error uploading documents:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
       setTimeout(() => setError(''), 5000);
     } finally {
       setUploadingDocs(false);
@@ -655,3 +659,4 @@ export default function StudentProfilePage() {
     </RoleProtectedLayout>
   );
 }
+

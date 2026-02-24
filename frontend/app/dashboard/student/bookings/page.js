@@ -1,4 +1,7 @@
 'use client';
+
+import { toast } from 'react-toastify';
+import { getFriendlyErrorMessage } from '@/utils/errorHandling';
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
@@ -36,7 +39,8 @@ export default function StudentBookings() {
       setBookings(data);
     } catch (error) {
       console.error('Error fetching bookings:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -233,3 +237,4 @@ export default function StudentBookings() {
     </DashboardLayout>
   );
 }
+

@@ -1,4 +1,7 @@
-"use client";
+'use client';
+
+import { toast } from 'react-toastify';
+import { getApiErrorMessage, getFriendlyErrorMessage } from '@/utils/errorHandling';
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import DashboardLayout from '@/components/dashboard/DashboardLayout';
@@ -54,12 +57,13 @@ export default function ReportsPage() {
           'Authorization': `Bearer ${session.accessToken}`,
         },
       });
-      if (!response.ok) throw new Error('Failed to fetch reports');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       const data = await response.json();
       setReports(data);
     } catch (error) {
       console.error('Error fetching reports:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     } 
   };
 
@@ -242,3 +246,4 @@ export default function ReportsPage() {
     </DashboardLayout>
   );
 }
+

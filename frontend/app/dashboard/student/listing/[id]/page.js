@@ -1,4 +1,5 @@
 'use client';
+import { getFriendlyErrorMessage } from '@/utils/errorHandling';
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { useParams, useRouter } from 'next/navigation';
@@ -39,7 +40,8 @@ export default function ListingDetail() {
       setListing(data);
     } catch (error) {
       console.error('Error fetching listing:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -126,13 +128,20 @@ export default function ListingDetail() {
               className="w-full h-96 object-cover"
             />
             <div className="absolute top-4 right-4">
-              <span className={`px-3 py-1 rounded-full text-sm ${
-                listing.status === 'available'
-                  ? 'bg-green-100 text-green-800'
-                  : 'bg-gray-100 text-gray-800'
-              }`}>
-                {listing.status_display}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className={`px-3 py-1 rounded-full text-sm ${
+                  listing.status === 'available'
+                    ? 'bg-green-100 text-green-800'
+                    : 'bg-gray-100 text-gray-800'
+                }`}>
+                  {listing.status_display}
+                </span>
+                {listing.verified === false && (
+                  <span className="px-3 py-1 rounded-full text-sm bg-red-100 text-red-800">
+                    Unverified
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
@@ -166,6 +175,11 @@ export default function ListingDetail() {
                 >
                   {bookingLoading ? 'Applying...' : 'Apply Now'}
                 </button>
+                {listing.verified === false && (
+                  <div className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">
+                    This listing is pending verification. You can still apply, but verify status before making any payments.
+                  </div>
+                )}
                 <TourRequestButton listing={listing} session={session} />
               </div>
             </div>
@@ -238,3 +252,4 @@ export default function ListingDetail() {
     </DashboardLayout>
   );
 }
+

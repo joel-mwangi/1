@@ -6,12 +6,6 @@ export default withAuth(
     const token = req.nextauth.token;
     const path = req.nextUrl.pathname;
 
-    // Agent role removed: block legacy agent dashboard routes
-    if (path.startsWith('/dashboard/agent')) {
-      const userDashboard = token?.role ? `/dashboard/${token.role}` : '/dashboard';
-      return NextResponse.redirect(new URL(userDashboard, req.url));
-    }
-
     // Role-based access control
     const roleRoutes = {
       student: /^\/dashboard\/student/,

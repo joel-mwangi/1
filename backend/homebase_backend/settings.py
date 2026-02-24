@@ -311,7 +311,6 @@ CELERY_BEAT_SCHEDULER = 'django_celery_beat.schedulers:DatabaseScheduler'
 
 # Task routing and execution settings
 CELERY_TASK_ROUTES = {
-    'agents.tasks.*': {'queue': 'agents'},
 }
 
 # Task execution settings

@@ -12,3 +12,4 @@ export default function StudentMessagesPage() {
 
   return null;
 }
+

@@ -1,4 +1,7 @@
-"use client";
+'use client';
+
+import { toast } from 'react-toastify';
+import { getApiErrorMessage, getFriendlyErrorMessage } from '@/utils/errorHandling';
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import DashboardLayout from '@/components/dashboard/DashboardLayout';
@@ -26,12 +29,13 @@ export default function SupportPage() {
           'Authorization': `Bearer ${session.accessToken}`,
         },
       });
-      if (!response.ok) throw new Error('Failed to fetch support tickets');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       const data = await response.json();
       setTickets(data);
     } catch (error) {
       console.error('Error fetching tickets:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -42,12 +46,13 @@ export default function SupportPage() {
           'Authorization': `Bearer ${session.accessToken}`,
         },
       });
-      if (!response.ok) throw new Error('Failed to fetch ticket details');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       const data = await response.json();
       setSelectedTicket(data);
     } catch (error) {
       console.error('Error fetching ticket details:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -64,12 +69,13 @@ export default function SupportPage() {
         body: JSON.stringify({ content: newMessage }),
       });
 
-      if (!response.ok) throw new Error('Failed to send message');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       setNewMessage('');
       fetchTicketDetails(selectedTicket.id);
     } catch (error) {
       console.error('Error sending message:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -84,14 +90,15 @@ export default function SupportPage() {
         body: JSON.stringify({ status }),
       });
 
-      if (!response.ok) throw new Error('Failed to update ticket status');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       fetchTickets();
       if (selectedTicket && selectedTicket.id === ticketId) {
         fetchTicketDetails(ticketId);
       }
     } catch (error) {
       console.error('Error updating ticket status:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -288,3 +295,4 @@ export default function SupportPage() {
     </DashboardLayout>
   );
 }
+

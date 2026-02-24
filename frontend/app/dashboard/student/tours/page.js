@@ -5,6 +5,8 @@ import DashboardLayout from "@/components/dashboard/DashboardLayout";
 import RoleProtectedLayout from "@/components/auth/RoleProtectedLayout";
 import { studentSidebarItems } from "../page";
 import Link from "next/link";
+import { toast } from "react-toastify";
+import { getApiErrorMessage, getFriendlyErrorMessage } from "@/utils/errorHandling";
 
 const statusStyles = {
   pending: "bg-yellow-100 text-yellow-800",
@@ -29,14 +31,16 @@ export default function StudentToursPage() {
     try {
       setLoading(true);
       setError("");
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/agents/tours/`, {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/landlord/tours/`, {
         headers: {
           Authorization: `Bearer ${session.accessToken}`,
         },
       });
 
       if (!response.ok) {
-        setError("Failed to fetch tours");
+        const message = await getApiErrorMessage(response, "Failed to load tours.");
+        setError(message);
+        toast.error(message);
         return;
       }
 
@@ -44,7 +48,9 @@ export default function StudentToursPage() {
       setTours(Array.isArray(data) ? data : (data.results || []));
     } catch (err) {
       console.error("Error fetching tours:", err);
-      setError(err.message || "Failed to load tours");
+      const message = getFriendlyErrorMessage(err, "Failed to load tours.");
+      setError(message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
@@ -161,3 +167,5 @@ export default function StudentToursPage() {
     </RoleProtectedLayout>
   );
 }
+
+

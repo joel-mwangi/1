@@ -17,7 +17,7 @@ class Verification(models.Model):
 	]
 	user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
 	verification_type = models.CharField(max_length=30, choices=VERIFICATION_TYPE_CHOICES)
-	document = models.FileField(upload_to="verifications/")
+	document = models.FileField(upload_to="verifications/", null=True, blank=True)
 	status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending")
 	submitted_at = models.DateTimeField(auto_now_add=True)
 	reviewed_at = models.DateTimeField(null=True, blank=True)

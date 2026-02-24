@@ -1,4 +1,7 @@
 'use client';
+
+import { toast } from 'react-toastify';
+import { getApiErrorMessage, getFriendlyErrorMessage } from '@/utils/errorHandling';
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { useParams, useRouter } from 'next/navigation';
@@ -28,12 +31,13 @@ export default function ListingDetailPage() {
           'Authorization': `Bearer ${session.accessToken}`,
         },
       });
-      if (!response.ok) throw new Error('Failed to fetch listing');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       const data = await response.json();
       setListing(data);
     } catch (error) {
       console.error('Error fetching listing:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -50,11 +54,12 @@ export default function ListingDetailPage() {
         body: JSON.stringify({ status: newStatus }),
       });
 
-      if (!response.ok) throw new Error('Failed to update listing status');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       fetchListing(); // Refresh the listing
     } catch (error) {
       console.error('Error updating listing:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -69,11 +74,12 @@ export default function ListingDetailPage() {
         },
       });
 
-      if (!response.ok) throw new Error('Failed to delete listing');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       router.push('/dashboard/landlord/listings');
     } catch (error) {
       console.error('Error deleting listing:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -148,6 +154,11 @@ export default function ListingDetailPage() {
             }`}>
               {listing.status === 'maintenance' && <Wrench className="w-3 h-3 inline mr-1" />}
               {listing.status.charAt(0).toUpperCase() + listing.status.slice(1)}
+            </span>
+            <span className={`px-3 py-1 rounded-full text-sm font-semibold ${
+              listing.verified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+            }`}>
+              {listing.verified ? 'Verified' : 'Unverified'}
             </span>
 
             <Link
@@ -385,3 +396,4 @@ export default function ListingDetailPage() {
     </DashboardLayout>
   );
 }
+

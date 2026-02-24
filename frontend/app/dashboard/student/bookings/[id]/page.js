@@ -1,4 +1,7 @@
 'use client';
+
+import { toast } from 'react-toastify';
+import { getFriendlyErrorMessage } from '@/utils/errorHandling';
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { useParams, useRouter } from 'next/navigation';
@@ -40,7 +43,8 @@ export default function BookingDetail() {
       setBooking(data);
     } catch (error) {
       console.error('Error fetching booking:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -66,7 +70,8 @@ export default function BookingDetail() {
       setBooking({ ...booking, status: 'cancelled' });
     } catch (error) {
       console.error('Error canceling booking:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     } finally {
       setCancelLoading(false);
     }
@@ -297,3 +302,4 @@ export default function BookingDetail() {
     </DashboardLayout>
   );
 }
+

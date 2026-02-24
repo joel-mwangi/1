@@ -1,4 +1,7 @@
-"use client";
+'use client';
+
+import { toast } from 'react-toastify';
+import { getApiErrorMessage, getFriendlyErrorMessage } from '@/utils/errorHandling';
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import DashboardLayout from '@/components/dashboard/DashboardLayout';
@@ -7,30 +10,94 @@ import { adminSidebarItems } from '../page';
 export default function PaymentsPage() {
   const { data: session } = useSession();
   const [payments, setPayments] = useState([]);
+  const [landlords, setLandlords] = useState([]);
+  const [properties, setProperties] = useState([]);
 
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('all'); // all, pending, completed, failed
   const [dateRange, setDateRange] = useState('month'); // month, quarter, year
+  const [landlordFilter, setLandlordFilter] = useState('all');
+  const [propertyFilter, setPropertyFilter] = useState('all');
 
   useEffect(() => {
     if (session) {
       fetchPayments();
     }
-  }, [session, filter, dateRange]);
+  }, [session, filter, dateRange, landlordFilter, propertyFilter]);
 
-  const fetchPayments = async () => {
+  useEffect(() => {
+    if (session) {
+      fetchLandlords();
+    }
+  }, [session]);
+
+  useEffect(() => {
+    if (session) {
+      fetchProperties();
+    }
+  }, [session, landlordFilter]);
+
+  const fetchLandlords = async () => {
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/admin/payments/?status=${filter}&range=${dateRange}`, {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/admin/users/?role=landlord`, {
         headers: {
           'Authorization': `Bearer ${session.accessToken}`,
         },
       });
-      if (!response.ok) throw new Error('Failed to fetch payments');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
+      const data = await response.json();
+      setLandlords(Array.isArray(data) ? data : []);
+    } catch (error) {
+      console.error('Error fetching landlords:', error);
+      toast.error(getFriendlyErrorMessage(error, 'Could not load landlords.'));
+    }
+  };
+
+  const fetchProperties = async () => {
+    try {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/landlord/properties/`, {
+        headers: {
+          'Authorization': `Bearer ${session.accessToken}`,
+        },
+      });
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
+      const data = await response.json();
+      const allProperties = Array.isArray(data) ? data : (Array.isArray(data.results) ? data.results : []);
+      const filteredProperties = landlordFilter === 'all'
+        ? allProperties
+        : allProperties.filter((property) => String(property.landlord) === String(landlordFilter));
+      setProperties(filteredProperties);
+    } catch (error) {
+      console.error('Error fetching properties:', error);
+      toast.error(getFriendlyErrorMessage(error, 'Could not load properties.'));
+    }
+  };
+
+  const fetchPayments = async () => {
+    try {
+      const params = new URLSearchParams({
+        status: filter,
+        range: dateRange,
+      });
+      if (landlordFilter !== 'all') {
+        params.set('landlord_id', landlordFilter);
+      }
+      if (propertyFilter !== 'all') {
+        params.set('property_id', propertyFilter);
+      }
+
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/admin/payments/?${params.toString()}`, {
+        headers: {
+          'Authorization': `Bearer ${session.accessToken}`,
+        },
+      });
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       const data = await response.json();
       setPayments(data);
     } catch (error) {
       console.error('Error fetching payments:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -47,7 +114,8 @@ export default function PaymentsPage() {
       fetchPayments();
     } catch (error) {
       console.error(`Error ${action}ing payment:`, error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -86,6 +154,33 @@ export default function PaymentsPage() {
               <option value="pending">Pending</option>
               <option value="completed">Completed</option>
               <option value="failed">Failed</option>
+            </select>
+            <select
+              value={landlordFilter}
+              onChange={(e) => {
+                setLandlordFilter(e.target.value);
+                setPropertyFilter('all');
+              }}
+              className="p-2 border rounded"
+            >
+              <option value="all">All Landlords</option>
+              {landlords.map((landlord) => (
+                <option key={landlord.id} value={landlord.id}>
+                  {landlord.name || landlord.email}
+                </option>
+              ))}
+            </select>
+            <select
+              value={propertyFilter}
+              onChange={(e) => setPropertyFilter(e.target.value)}
+              className="p-2 border rounded"
+            >
+              <option value="all">All Properties</option>
+              {properties.map((property) => (
+                <option key={property.id} value={property.id}>
+                  {property.name}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -162,3 +257,4 @@ export default function PaymentsPage() {
     </DashboardLayout>
   );
 }
+

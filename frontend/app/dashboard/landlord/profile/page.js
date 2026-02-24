@@ -1,4 +1,6 @@
-"use client";
+'use client';
+
+import { getApiErrorMessage, getFriendlyErrorMessage } from '@/utils/errorHandling';
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import DashboardLayout from '@/components/dashboard/DashboardLayout';
@@ -42,7 +44,7 @@ export default function LandlordProfilePage() {
           'Authorization': `Bearer ${session.accessToken}`,
         },
       });
-      if (!response.ok) throw new Error('Failed to fetch profile');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       const data = await response.json();
 
       // Map profile data to form fields
@@ -430,3 +432,4 @@ export default function LandlordProfilePage() {
     </RoleProtectedLayout>
   );
 }
+

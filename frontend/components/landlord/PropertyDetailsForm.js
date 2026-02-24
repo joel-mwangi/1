@@ -78,8 +78,8 @@ export default function PropertyDetailsForm({ property = null }) {
       });
 
       const url = property
-        ? `${process.env.NEXT_PUBLIC_API_URL}/api/agents/properties/${property.id}/`
-        : `${process.env.NEXT_PUBLIC_API_URL}/api/agents/properties/`;
+        ? `${process.env.NEXT_PUBLIC_API_URL}/api/landlord/properties/${property.id}/`
+        : `${process.env.NEXT_PUBLIC_API_URL}/api/landlord/properties/`;
 
       const response = await fetch(
         url,
@@ -328,3 +328,4 @@ export default function PropertyDetailsForm({ property = null }) {
     </form>
   );
 }
+

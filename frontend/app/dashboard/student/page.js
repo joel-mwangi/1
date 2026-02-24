@@ -6,7 +6,7 @@ import StatCard from '@/components/dashboard/StatCard';
 import ActionCard from '@/components/dashboard/ActionCard';
 import RoleProtectedLayout from '@/components/auth/RoleProtectedLayout';
 import Link from 'next/link';
-import { Search, Calendar, Heart, MessageCircle, User, GraduationCap, CreditCard, TrendingUp, MapPin, Star, LayoutDashboard, Home, Users, Headphones, DollarSign, Settings, Wrench } from 'lucide-react';
+import { Search, Calendar, Heart, MessageCircle, User, GraduationCap, CreditCard, TrendingUp, MapPin, Star, LayoutDashboard, Home, Users, Headphones, DollarSign, Wrench } from 'lucide-react';
 
 
 
@@ -19,7 +19,6 @@ export const studentSidebarItems = [
   { label: 'Maintenance', href: '/dashboard/student/maintenance', icon: <Wrench className="w-5 h-5" /> },
   { label: 'Community', href: '/dashboard/student/community', icon: <Users className="w-5 h-5" /> },
   { label: 'Profile', href: '/dashboard/student/profile', icon: <User className="w-5 h-5" /> },
-  { label: 'Settings', href: '/dashboard/student/settings', icon: <Settings className="w-5 h-5" /> },
   { label: 'Support', href: '/dashboard/student/support', icon: <Headphones className="w-5 h-5" /> },
 ];
 
@@ -260,3 +259,4 @@ export default function StudentDashboard() {
     </RoleProtectedLayout>
   );
 }
+

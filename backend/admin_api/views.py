@@ -3,6 +3,7 @@ from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models import Count, Sum, Q, Avg
 from django.utils import timezone
 from datetime import timedelta
@@ -20,7 +21,7 @@ from .serializers import (
 )
 from .permissions import IsAdminUser
 from .utils import log_admin_action, get_client_ip
-from users.permissions import IsAgent
+from verification.models import Verification
 
 User = get_user_model()
 
@@ -36,11 +37,11 @@ def dashboard_overview(request):
         from listings.models import Listing
         from django.apps import apps
         
-        # Try to get Application and Payment models
+        # Try to get Booking and Payment models
         try:
-            Application = apps.get_model('listings', 'Application')
+            Booking = apps.get_model('listings', 'Booking')
         except LookupError:
-            Application = None
+            Booking = None
         
         try:
             Payment = apps.get_model('payments', 'Payment')
@@ -53,8 +54,8 @@ def dashboard_overview(request):
         active_listings = Listing.objects.filter(status='available').count()
         
         pending_applications = 0
-        if Application:
-            pending_applications = Application.objects.filter(status='pending').count()
+        if Booking:
+            pending_applications = Booking.objects.filter(status='pending').count()
         
         # Calculate revenue (last 30 days)
         revenue = Decimal('0.00')
@@ -243,6 +244,21 @@ class UserManagementViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        if new_role == 'landlord':
+            required_types = ['national_id', 'property_proof']
+            approved_types = set(
+                Verification.objects.filter(
+                    user=user,
+                    verification_type__in=required_types,
+                    status='approved'
+                ).values_list('verification_type', flat=True)
+            )
+            if len(approved_types) < len(required_types):
+                return Response(
+                    {'error': 'Landlord documents must be approved before role change'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
         old_role = user.role
         user.role = new_role
 
@@ -297,6 +313,7 @@ def property_management_list(request):
         from django.conf import settings
         
         status_filter = request.query_params.get('status', 'all')
+        landlord_id = request.query_params.get('landlord_id')
         queryset = Listing.objects.all().select_related('landlord').order_by('-created_at')
         
         if status_filter != 'all':
@@ -304,6 +321,16 @@ def property_management_list(request):
                 queryset = queryset.filter(verified=False)
             else:
                 queryset = queryset.filter(status=status_filter)
+
+        if landlord_id:
+            try:
+                landlord_id = int(landlord_id)
+                queryset = queryset.filter(landlord_id=landlord_id)
+            except (TypeError, ValueError):
+                return Response(
+                    {'error': 'Invalid landlord_id. It must be an integer.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
         
         # Serialize the data
         properties = []
@@ -427,17 +454,24 @@ def application_management_list(request):
     """Get list of applications"""
     try:
         from django.apps import apps
-        
-        try:
-            Application = apps.get_model('listings', 'Application')
-        except LookupError:
-            return Response([])
-        
+
+        Booking = apps.get_model('listings', 'Booking')
         status_filter = request.query_params.get('status', 'all')
-        queryset = Application.objects.all().select_related('student', 'listing', 'listing__landlord').order_by('-created_at')
+        landlord_id = request.query_params.get('landlord_id')
+        queryset = Booking.objects.all().select_related('student', 'listing', 'listing__landlord').order_by('-created_at')
         
         if status_filter != 'all':
             queryset = queryset.filter(status=status_filter)
+
+        if landlord_id:
+            try:
+                landlord_id = int(landlord_id)
+                queryset = queryset.filter(listing__landlord_id=landlord_id)
+            except (TypeError, ValueError):
+                return Response(
+                    {'error': 'Invalid landlord_id. It must be an integer.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
         
         applications = []
         for app in queryset:
@@ -448,7 +482,7 @@ def application_management_list(request):
             applications.append({
                 'id': app.id,
                 'status': app.status,
-                'message': getattr(app, 'message', ''),
+                'message': getattr(app, 'notes', ''),
                 'created_at': app.created_at.isoformat(),
                 'student': {
                     'id': app.student.id,
@@ -482,37 +516,79 @@ def application_update(request, application_id):
     """Update application status"""
     try:
         from django.apps import apps
-        
-        Application = apps.get_model('listings', 'Application')
-        application = Application.objects.get(id=application_id)
+
+        Booking = apps.get_model('listings', 'Booking')
+        Payment = apps.get_model('payments', 'Payment')
+        booking = Booking.objects.select_related('student', 'listing', 'listing__landlord').get(id=application_id)
         
         action = request.data.get('action')
         reason = request.data.get('reason', '')
+        auto_rejected_count = 0
         
         if action == 'approve':
-            application.status = 'approved'
+            with transaction.atomic():
+                booking = Booking.objects.select_for_update().select_related('listing', 'listing__landlord').get(id=application_id)
+                was_approved = booking.status == 'approved'
+                booking.status = 'approved'
+                booking.save(update_fields=['status', 'updated_at'])
+
+                # Once one student is approved for a unit, automatically reject
+                # all other open applications for the same unit.
+                auto_rejected_count = Booking.objects.filter(
+                    listing=booking.listing,
+                    status__in=['pending', 'approved']
+                ).exclude(id=booking.id).update(
+                    status='rejected',
+                    notes='Auto-rejected: another student was approved for this unit.'
+                )
+
+                # Keep admin approval behavior aligned with landlord approvals:
+                # create one initial payment (deposit + upfront rent term) if missing.
+                if not was_approved and booking.listing:
+                    initial_months = booking.listing.get_initial_rent_months()
+                    total_initial_amount = booking.security_deposit + (booking.monthly_rent * initial_months)
+                    existing_initial_payment = Payment.objects.filter(
+                        booking=booking,
+                        payment_type='initial'
+                    ).first()
+
+                    if not existing_initial_payment:
+                        Payment.objects.create(
+                            payer=booking.student,
+                            payee=booking.listing.landlord,
+                            amount=total_initial_amount,
+                            payment_type='initial',
+                            listing=booking.listing,
+                            booking=booking,
+                            status='pending',
+                            reference=f"initial_{booking.id}_{timezone.now().strftime('%Y%m%d%H%M%S%f')}",
+                            due_date=timezone.now() + timedelta(days=7)
+                        )
         elif action == 'reject':
-            application.status = 'rejected'
+            booking.status = 'rejected'
+            booking.notes = reason
+            booking.save(update_fields=['status', 'notes', 'updated_at'])
         else:
             return Response(
                 {'error': 'Invalid action'},
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        application.save()
-        
         # Log the action
         log_admin_action(
             admin=request.user,
             action='application_action',
-            target_model='Application',
-            target_id=application.id,
+            target_model='Booking',
+            target_id=booking.id,
             description=f'Application {action}ed',
             metadata={'reason': reason},
             ip_address=get_client_ip(request)
         )
         
-        return Response({'message': f'Application {action}ed successfully'})
+        return Response({
+            'message': f'Application {action}ed successfully',
+            'auto_rejected_count': auto_rejected_count,
+        })
     
     except Exception as e:
         return Response(
@@ -535,6 +611,8 @@ def payment_management_list(request):
         
         status_filter = request.query_params.get('status', 'all')
         date_range = request.query_params.get('range', 'month')
+        landlord_id = request.query_params.get('landlord_id')
+        property_id = request.query_params.get('property_id')
         
         # Use correct field names: payer, payee, listing
         queryset = Payment.objects.all().select_related('payer', 'payee', 'listing', 'listing__landlord').order_by('-created_at')
@@ -556,6 +634,20 @@ def payment_management_list(request):
         
         if start_date:
             queryset = queryset.filter(created_at__gte=start_date)
+
+        if landlord_id:
+            try:
+                landlord_id = int(landlord_id)
+                queryset = queryset.filter(listing__landlord_id=landlord_id)
+            except (TypeError, ValueError):
+                return Response(
+                    {'error': 'Invalid landlord_id. It must be an integer.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+        if property_id:
+            # Parent property filter (building/complex), not unit/listing ID.
+            queryset = queryset.filter(listing__parent_property_id=property_id)
         
         payments = []
         for payment in queryset:
@@ -604,10 +696,30 @@ def payment_action(request, payment_id, action):
         from django.apps import apps
         
         Payment = apps.get_model('payments', 'Payment')
+        Escrow = apps.get_model('payments', 'Escrow')
         payment = Payment.objects.get(id=payment_id)
         
         if action == 'approve':
             payment.status = 'completed'
+            payment.paid_at = timezone.now()
+
+            # Keep admin approval behavior aligned with payment approve endpoint:
+            # initial payment completion activates tenant booking and books listing.
+            if payment.payment_type == 'initial' and payment.booking:
+                booking = payment.booking
+                booking.status = 'active'
+                booking.save(update_fields=['status'])
+
+                if booking.listing:
+                    booking.listing.status = 'booked'
+                    booking.listing.save(update_fields=['status'])
+
+                security_deposit = getattr(booking, 'security_deposit', 0) or 0
+                if security_deposit > 0:
+                    Escrow.objects.get_or_create(
+                        payment=payment,
+                        defaults={'amount': security_deposit},
+                    )
         elif action == 'reject':
             payment.status = 'failed'
         else:
@@ -667,7 +779,6 @@ def reports_analytics(request):
             'total': User.objects.count(),
             'students': User.objects.filter(role='student').count(),
             'landlords': User.objects.filter(role='landlord').count(),
-            'agents': 0,
             'admins': User.objects.filter(role='admin').count()
         }
         
@@ -726,12 +837,12 @@ def reports_analytics(request):
         }
         
         try:
-            Application = apps.get_model('listings', 'Application')
+            Booking = apps.get_model('listings', 'Booking')
             application_stats = {
-                'total': Application.objects.count(),
-                'pending': Application.objects.filter(status='pending').count(),
-                'approved': Application.objects.filter(status='approved').count(),
-                'rejected': Application.objects.filter(status='rejected').count()
+                'total': Booking.objects.count(),
+                'pending': Booking.objects.filter(status='pending').count(),
+                'approved': Booking.objects.filter(status='approved').count(),
+                'rejected': Booking.objects.filter(status='rejected').count()
             }
         except LookupError:
             pass
@@ -846,143 +957,3 @@ def platform_settings(request):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
-# Agent Dashboard Views
-@api_view(['GET'])
-@permission_classes([IsAuthenticated, IsAgent])
-def agent_dashboard_overview(request):
-    """Get agent dashboard overview statistics"""
-    try:
-        from listings.models import Listing
-        from django.apps import apps
-        
-        # Get agent profile
-        agent = request.user.agent
-        
-        # Calculate statistics
-        students_assisted = 0  # This would come from support tickets or interactions
-        landlords_onboarded = User.objects.filter(role='landlord', is_active=True).count()
-        properties_verified = Listing.objects.filter(verified=True).count()
-        active_disputes = 0  # This would come from dispute/support system
-        
-        stats = {
-            'studentsAssisted': students_assisted,
-            'landlordsOnboarded': landlords_onboarded,
-            'propertiesVerified': properties_verified,
-            'activeDisputes': active_disputes
-        }
-        
-        return Response({
-            'stats': stats
-        })
-    
-    except Exception as e:
-        return Response(
-            {'error': str(e)},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR
-        )
-
-
-@api_view(['GET'])
-@permission_classes([IsAuthenticated, IsAgent])
-def agent_applications_list(request):
-    """Get list of applications for agent review"""
-    try:
-        from django.apps import apps
-        
-        try:
-            Application = apps.get_model('listings', 'Application')
-        except LookupError:
-            return Response({'applications': []})
-        
-        applications = Application.objects.all().select_related(
-            'student', 'listing', 'listing__landlord'
-        ).order_by('-created_at')
-        
-        applications_data = []
-        for app in applications:
-            applications_data.append({
-                'id': app.id,
-                'applicant_name': f"{app.student.first_name} {app.student.last_name}".strip() or app.student.email.split('@')[0],
-                'applicant_email': app.student.email,
-                'property_title': app.listing.title,
-                'property_address': app.listing.address,
-                'status': app.status,
-                'created_at': app.created_at.isoformat()
-            })
-        
-        return Response({'applications': applications_data})
-    
-    except Exception as e:
-        return Response(
-            {'error': str(e)},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR
-        )
-
-
-@api_view(['PATCH'])
-@permission_classes([IsAuthenticated, IsAgent])
-def agent_application_update(request, application_id):
-    """Update application status"""
-    try:
-        from django.apps import apps
-        
-        Application = apps.get_model('listings', 'Application')
-        application = Application.objects.get(id=application_id)
-        
-        new_status = request.data.get('status')
-        if new_status in ['approved', 'rejected', 'under_review']:
-            application.status = new_status
-            application.save()
-            
-            return Response({'message': 'Application updated successfully'})
-        else:
-            return Response(
-                {'error': 'Invalid status'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-    
-    except Exception as e:
-        return Response(
-            {'error': str(e)},
-            status=status.HTTP_400_BAD_REQUEST
-        )
-
-
-@api_view(['GET'])
-@permission_classes([IsAuthenticated, IsAgent])
-def agent_tasks_list(request):
-    """Get list of tasks for agent - Not implemented"""
-    return Response(
-        {'error': 'This endpoint is not implemented. Agent tasks are managed through specific endpoints.'},
-        status=status.HTTP_501_NOT_IMPLEMENTED
-    )
-
-
-@api_view(['PATCH'])
-@permission_classes([IsAuthenticated, IsAgent])
-def agent_task_update(request, task_id):
-    """Update task status - Not implemented"""
-    return Response(
-        {'error': 'This endpoint is not implemented. Agent tasks are managed through specific endpoints.'},
-        status=status.HTTP_501_NOT_IMPLEMENTED
-    )
-
-
-@api_view(['GET'])
-@permission_classes([IsAuthenticated, IsAgent])
-def agent_reports_data(request):
-    """Get reports and analytics data for agent - Not implemented"""
-    return Response(
-        {'error': 'This endpoint is not implemented. Use /api/commissions/ endpoints for agent earnings and reports.'},
-        status=status.HTTP_501_NOT_IMPLEMENTED
-    )
-
-
-@api_view(['GET'])
-@permission_classes([IsAuthenticated, IsAgent])
-def agent_reports_export(request):
-    """Export agent reports - Not implemented"""
-    return Response(
-        {'error': 'This endpoint is not implemented. Use /api/commissions/ endpoints for agent earnings and reports.'},
-        status=status.HTTP_501_NOT_IMPLEMENTED
-    )

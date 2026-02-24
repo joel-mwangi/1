@@ -1,4 +1,6 @@
 "use client";
+import { toast } from "react-toastify";
+import { getApiErrorMessage, getFriendlyErrorMessage } from "@/utils/errorHandling";
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
@@ -25,7 +27,7 @@ export default function EditPropertyPage() {
         setError("");
 
         const response = await fetch(
-          `${process.env.NEXT_PUBLIC_API_URL}/api/agents/properties/${propertyId}/`,
+          `${process.env.NEXT_PUBLIC_API_URL}/api/landlord/properties/${propertyId}/`,
           {
             headers: {
               Authorization: `Bearer ${session.accessToken}`,
@@ -34,13 +36,15 @@ export default function EditPropertyPage() {
         );
 
         if (!response.ok) {
-          throw new Error("Failed to fetch property details");
+          throw new Error(await getApiErrorMessage(response, "Failed to fetch property details."));
         }
 
         const data = await response.json();
         setProperty(data);
       } catch (fetchError) {
-        setError(fetchError.message || "Failed to fetch property details");
+        const message = getFriendlyErrorMessage(fetchError, "Failed to fetch property details.");
+        setError(message);
+        toast.error(message);
       } finally {
         setLoading(false);
       }
@@ -68,3 +72,5 @@ export default function EditPropertyPage() {
     </DashboardLayout>
   );
 }
+
+

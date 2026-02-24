@@ -1,8 +1,7 @@
 """
 Celery configuration for homebase_backend project.
 
-This module configures Celery for handling background tasks and periodic tasks
-including override period management for the agent delegation system.
+This module configures Celery for handling background tasks and periodic tasks.
 """
 
 import os
@@ -23,23 +22,7 @@ app.config_from_object('django.conf:settings', namespace='CELERY')
 # Load task modules from all registered Django apps.
 app.autodiscover_tasks()
 
-# Configure periodic tasks for agent delegation system
-app.conf.beat_schedule = {
-    'finalize-override-periods': {
-        'task': 'agents.tasks.finalize_override_periods',
-        'schedule': 60.0 * 60.0,  # Run every hour (3600 seconds)
-        'options': {
-            'expires': 30.0 * 60.0,  # Task expires after 30 minutes if not executed
-        }
-    },
-    'send-override-reminders': {
-        'task': 'agents.tasks.send_override_reminders',
-        'schedule': 15.0 * 60.0,  # Run every 15 minutes (900 seconds)
-        'options': {
-            'expires': 10.0 * 60.0,  # Task expires after 10 minutes if not executed
-        }
-    },
-}
+# No agent delegation periodic tasks are configured.
 
 # Set timezone for beat scheduler
 app.conf.timezone = 'UTC'

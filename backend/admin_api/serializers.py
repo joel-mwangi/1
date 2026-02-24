@@ -4,6 +4,7 @@ from django.db.models import Count, Sum, Q
 from datetime import datetime, timedelta
 from .models import PlatformSettings, AdminActivityLog
 from support.models import SupportTicket, SupportMessage
+from verification.models import Verification
 
 User = get_user_model()
 
@@ -13,11 +14,10 @@ class UserManagementSerializer(serializers.ModelSerializer):
     name = serializers.SerializerMethodField()
     avatar = serializers.SerializerMethodField()
     landlord_data = serializers.SerializerMethodField()
-    agent_data = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ['id', 'name', 'email', 'role', 'requested_role', 'is_active', 'date_joined', 'avatar', 'phone', 'landlord_data', 'agent_data']
+        fields = ['id', 'name', 'email', 'role', 'requested_role', 'is_active', 'date_joined', 'avatar', 'phone', 'landlord_data']
         read_only_fields = ['id', 'date_joined']
 
     def get_name(self, obj):
@@ -38,9 +38,30 @@ class UserManagementSerializer(serializers.ModelSerializer):
         if hasattr(obj, 'landlord') and obj.landlord:
             request = self.context.get('request')
             landlord = obj.landlord
+            required_types = ['national_id', 'property_proof']
+            approved_types = set(
+                Verification.objects.filter(
+                    user=obj,
+                    verification_type__in=required_types,
+                    status='approved'
+                ).values_list('verification_type', flat=True)
+            )
+            pending_types = set(
+                Verification.objects.filter(
+                    user=obj,
+                    verification_type__in=required_types,
+                    status='pending'
+                ).values_list('verification_type', flat=True)
+            )
             data = {
                 'national_id': landlord.national_id,
-                'proof_of_property': landlord.proof_of_property.url if landlord.proof_of_property else None
+                'proof_of_property': landlord.proof_of_property.url if landlord.proof_of_property else None,
+                'verification': {
+                    'required': required_types,
+                    'approved': list(approved_types),
+                    'pending': list(pending_types),
+                    'is_complete': len(approved_types) == len(required_types)
+                }
             }
             # Make URLs absolute
             if data['proof_of_property'] and request:
@@ -48,14 +69,6 @@ class UserManagementSerializer(serializers.ModelSerializer):
             return data
         return None
 
-    def get_agent_data(self, obj):
-        if hasattr(obj, 'agent') and obj.agent:
-            agent = obj.agent
-            return {
-                'national_id': agent.national_id,
-                'campus_region': agent.campus_region
-            }
-        return None
 
 
 class PropertyManagementSerializer(serializers.Serializer):

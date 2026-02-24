@@ -1,4 +1,7 @@
-"use client";
+'use client';
+
+import { toast } from 'react-toastify';
+import { getApiErrorMessage, getFriendlyErrorMessage } from '@/utils/errorHandling';
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import DashboardLayout from '@/components/dashboard/DashboardLayout';
@@ -25,12 +28,13 @@ export default function UsersPage() {
           'Authorization': `Bearer ${session.accessToken}`,
         },
       });
-      if (!response.ok) throw new Error('Failed to fetch users');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       const data = await response.json();
       setUsers(data);
     } catch (error) {
       console.error('Error fetching users:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     } 
   };
 
@@ -45,11 +49,12 @@ export default function UsersPage() {
         body: JSON.stringify({ role: newRole }),
       });
 
-      if (!response.ok) throw new Error('Failed to update user role');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       fetchUsers(); // Refresh the list
     } catch (error) {
       console.error('Error updating user:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -64,11 +69,12 @@ export default function UsersPage() {
         body: JSON.stringify({ is_active: isActive }),
       });
 
-      if (!response.ok) throw new Error('Failed to update user status');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       fetchUsers(); // Refresh the list
     } catch (error) {
       console.error('Error updating user status:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -229,3 +235,4 @@ export default function UsersPage() {
     </DashboardLayout>
   );
 }
+

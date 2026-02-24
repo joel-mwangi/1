@@ -90,9 +90,4 @@ class Landlord(models.Model):
     national_id = models.CharField(max_length=50)
     proof_of_property = models.FileField(upload_to='landlord_applications/', blank=True, null=True)
 
-class Agent(models.Model):
-    user = models.OneToOneField(User, on_delete=models.CASCADE)
-    national_id = models.CharField(max_length=50)
-    campus_region = models.CharField(max_length=100)
-
 # Admins are created by super admin, no extra fields needed

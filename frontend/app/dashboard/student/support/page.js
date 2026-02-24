@@ -1,4 +1,7 @@
-"use client";
+'use client';
+
+import { toast } from 'react-toastify';
+import { getFriendlyErrorMessage } from '@/utils/errorHandling';
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import DashboardLayout from '@/components/dashboard/DashboardLayout';
@@ -75,7 +78,8 @@ export default function SupportPage() {
       }
     } catch (error) {
       console.error('Error fetching tickets:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
       setTickets([]); // Ensure tickets is always an array
     } finally {
       setLoading(false);
@@ -133,7 +137,8 @@ export default function SupportPage() {
       setTicketMessages(data.messages || []);
     } catch (error) {
       console.error('Error fetching ticket messages:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     } finally {
       setMessagesLoading(false);
     }
@@ -180,7 +185,8 @@ export default function SupportPage() {
       fetchTicketMessages(createdTicket.id);
     } catch (error) {
       console.error('Error creating ticket:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -212,7 +218,8 @@ export default function SupportPage() {
       await fetchTickets();
     } catch (error) {
       console.error('Error sending message:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -239,7 +246,8 @@ export default function SupportPage() {
       setTickets(prev => prev.map(t => t.id === updatedTicket.id ? updatedTicket : t));
     } catch (error) {
       console.error('Error updating ticket:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -267,7 +275,8 @@ export default function SupportPage() {
       }
     } catch (error) {
       console.error('Error closing ticket:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -291,7 +300,8 @@ export default function SupportPage() {
       }
     } catch (error) {
       console.error('Error reopening ticket:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -588,3 +598,4 @@ export default function SupportPage() {
     </DashboardLayout>
   );
 }
+

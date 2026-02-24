@@ -1,30 +1,85 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { toast } from 'react-toastify';
+import { getApiErrorMessage, getFriendlyErrorMessage } from '@/utils/errorHandling';
+import { useState, useEffect, useMemo } from 'react';
 import { useSession } from 'next-auth/react';
 import DashboardLayout from '@/components/dashboard/DashboardLayout';
 import { landlordSidebarItems } from '../page';
-import OverrideDecisionModal from '@/components/landlord/OverrideDecisionModal';
-import { CheckCircle, XCircle, Star, User, AlertCircle } from 'lucide-react';
+import ApplicationsFilters from '@/components/landlord/ApplicationsFilters';
+import ApplicationCard from '@/components/landlord/ApplicationCard';
 
 export default function ApplicationsPage() {
   const { data: session, status } = useSession();
   const [applications, setApplications] = useState([]);
-  const [recommendations, setRecommendations] = useState({});
   const [error, setError] = useState('');
-  const [selectedRecommendation, setSelectedRecommendation] = useState(null);
-  const [showOverrideModal, setShowOverrideModal] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [busyActions, setBusyActions] = useState({});
   const [tenancyDecisionDates, setTenancyDecisionDates] = useState({});
+  const [selectedApplicationId, setSelectedApplicationId] = useState(null);
+  const [filters, setFilters] = useState({
+    status: 'all',
+    search: '',
+    tenancyEnd: 'all',
+  });
 
   useEffect(() => {
-    if (status === 'authenticated') {
+    if (status === 'authenticated' && session?.accessToken) {
       fetchApplications();
-      fetchRecommendations();
     }
-  }, [status]);
+  }, [status, session]);
+
+  const filteredApplications = useMemo(() => {
+    const searchTerm = filters.search.trim().toLowerCase();
+    return applications.filter((application) => {
+      const matchesStatus = filters.status === 'all' || application.status === filters.status;
+      const endStatus = application.end_request_status || 'none';
+      const matchesTenancyEnd =
+        filters.tenancyEnd === 'all' || endStatus === filters.tenancyEnd;
+      if (!searchTerm) return matchesStatus && matchesTenancyEnd;
+
+      const searchText = [
+        application.student?.name,
+        application.student?.email,
+        application.student?.university,
+        application.listing?.title,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+
+      return matchesStatus && matchesTenancyEnd && searchText.includes(searchTerm);
+    });
+  }, [applications, filters]);
+
+  const isDefaultView =
+    filters.status === 'all' &&
+    filters.search.trim() === '' &&
+    filters.tenancyEnd === 'all';
+
+  const defaultRentalApplications = useMemo(
+    () => applications.filter((application) => (application.end_request_status || 'none') === 'none'),
+    [applications]
+  );
+
+  const defaultTenancyApplications = useMemo(
+    () => applications.filter((application) => (application.end_request_status || 'none') !== 'none'),
+    [applications]
+  );
+
+  const selectedApplication = useMemo(
+    () => applications.find((application) => String(application.id) === String(selectedApplicationId)) || null,
+    [applications, selectedApplicationId]
+  );
+
+  const setBusy = (key, value) => {
+    setBusyActions((prev) => ({ ...prev, [key]: value }));
+  };
 
   const fetchApplications = async () => {
     try {
+      setLoading(true);
+      setError('');
       const response = await fetch(
         `${process.env.NEXT_PUBLIC_API_URL}/api/listings/applications/`,
         {
@@ -35,50 +90,25 @@ export default function ApplicationsPage() {
       );
 
       if (!response.ok) {
-        throw new Error('Failed to fetch applications');
+        throw new Error(await getApiErrorMessage(response, 'Failed to fetch applications.'));
       }
 
       const data = await response.json();
       setApplications(data);
     } catch (error) {
       console.error('Error fetching applications:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+    } finally {
+      setLoading(false);
     }
   };
 
-  const fetchRecommendations = async () => {
+  const handleApplicationAction = async (applicationId, action, reason = '') => {
+    const actionKey = `${applicationId}-${action}`;
     try {
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/agents/recommendations/`,
-        {
-          headers: {
-            Authorization: `Bearer ${session.accessToken}`,
-          },
-        }
-      );
-
-      if (response.ok) {
-        const data = await response.json();
-        // Create a map of booking_id -> recommendation
-        const recMap = {};
-        data.forEach(rec => {
-          if (rec.booking) {
-            recMap[rec.booking] = rec;
-          }
-        });
-        setRecommendations(recMap);
-      }
-    } catch (error) {
-      console.error('Error fetching recommendations:', error);
-    }
-  };
-
-  const handleApplicationAction = async (
-    applicationId,
-    action,
-    reason = ''
-  ) => {
-    try {
+      setBusy(actionKey, true);
+      setError('');
       const response = await fetch(
         `${process.env.NEXT_PUBLIC_API_URL}/api/listings/applications/${applicationId}/`,
         {
@@ -92,18 +122,25 @@ export default function ApplicationsPage() {
       );
 
       if (!response.ok) {
-        throw new Error('Failed to update application');
+        throw new Error(await getApiErrorMessage(response, 'Failed to update application.'));
       }
 
-      fetchApplications(); // refresh list
+      await fetchApplications();
+      toast.success(`Application ${action}d successfully.`);
     } catch (error) {
       console.error('Error updating application:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+    } finally {
+      setBusy(actionKey, false);
     }
   };
 
   const handleTenancyDecision = async (bookingId, decision) => {
+    const actionKey = `${bookingId}-tenancy-${decision}`;
     try {
+      setBusy(actionKey, true);
+      setError('');
       const payload = { decision };
       const selectedDate = tenancyDecisionDates[bookingId];
       if (decision === 'approve' && selectedDate) {
@@ -127,16 +164,27 @@ export default function ApplicationsPage() {
         throw new Error(errorData.error || 'Failed to review tenancy end request');
       }
 
-      fetchApplications();
+      await fetchApplications();
+      toast.success(`Tenancy end ${decision}d successfully.`);
     } catch (decisionError) {
       console.error('Error reviewing tenancy end request:', decisionError);
-      setError(decisionError.message);
+      setError(getFriendlyErrorMessage(decisionError, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(decisionError, 'Something went wrong. Please try again.'));
+    } finally {
+      setBusy(actionKey, false);
     }
   };
 
   if (!session) {
     return <div className="text-center p-4">Unauthorized</div>;
   }
+
+  const handleTenancyDecisionDateChange = (applicationId, value) => {
+    setTenancyDecisionDates((prev) => ({
+      ...prev,
+      [applicationId]: value,
+    }));
+  };
 
   return (
     <DashboardLayout sidebarItems={landlordSidebarItems}>
@@ -145,308 +193,235 @@ export default function ApplicationsPage() {
           Rental Applications
         </h1>
 
+        <ApplicationsFilters filters={filters} onFiltersChange={setFilters} />
+
         {error && (
           <div className="p-3 bg-red-50 text-red-700 rounded border border-red-200 mb-4">
             {error}
           </div>
         )}
 
-        <div className="bg-white rounded-lg shadow">
-            {applications.length === 0 ? (
-              <div className="p-8 text-center text-gray-500">
-                No applications received yet
-              </div>
-            ) : (
-              <div className="divide-y">
-                {applications.map((application) => (
-                <div
-                  key={application.id}
-                  className="p-6 hover:bg-gray-50"
-                >
-                  <div className="flex justify-between items-start">
-                    <div className="flex items-start space-x-4">
-                      <img
-                        src={
-                          application.student.avatar ||
-                          '/default-avatar.png'
-                        }
-                        alt={application.student.name}
-                        className="w-12 h-12 rounded-full"
-                      />
-                      <div>
-                        <h3 className="font-semibold">
-                          {application.student.name}
-                        </h3>
-                        <p className="text-sm text-gray-600">
-                          {application.student.email}
-                        </p>
-                        <p className="text-sm text-gray-600">
-                          {application.student.university}
-                        </p>
-
-                        <div className="mt-2">
-                          <span className="text-sm font-medium">
-                            Applied for:{' '}
-                          </span>
-                          <span className="text-sm text-gray-600">
-                            {application.listing.title}
-                          </span>
-                        </div>
-
-                        <div className="mt-1">
-                          <span className="text-sm font-medium">
-                            Applied on:{' '}
-                          </span>
-                          <span className="text-sm text-gray-600">
-                            {new Date(
-                              application.created_at
-                            ).toLocaleDateString()}
-                          </span>
-                        </div>
-
-                        <div className="mt-1">
-                          <span className="text-sm font-medium">
-                            Planned move-in:{' '}
-                          </span>
-                          <span className="text-sm text-gray-600">
-                            {application.move_in_at
-                              ? new Date(application.move_in_at).toLocaleString()
-                              : 'Not provided'}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col space-y-2">
-                      <span
-                        className={`px-3 py-1 rounded-full text-sm font-medium ${
-                          application.status === 'pending'
-                            ? 'bg-yellow-100 text-yellow-800'
-                            : application.status === 'approved'
-                            ? 'bg-green-100 text-green-800'
-                            : 'bg-red-100 text-red-800'
-                        }`}
-                      >
-                        {application.status}
-                      </span>
-
-                      {application.status === 'pending' && (
-                        <div className="flex space-x-2">
-                          <button
-                            onClick={() =>
-                              handleApplicationAction(
-                                application.id,
-                                'approve'
-                              )
-                            }
-                            className="px-3 py-1 bg-green-500 text-white rounded text-sm hover:bg-green-600"
-                          >
-                            Approve
-                          </button>
-                          <button
-                            onClick={() =>
-                              handleApplicationAction(
-                                application.id,
-                                'reject'
-                              )
-                            }
-                            className="px-3 py-1 bg-red-500 text-white rounded text-sm hover:bg-red-600"
-                          >
-                            Reject
-                          </button>
-                        </div>
-                      )}
-
-                      {application.end_request_status && application.end_request_status !== 'none' && (
-                        <span
-                          className={`px-3 py-1 rounded-full text-xs font-medium ${
-                            application.end_request_status === 'requested'
-                              ? 'bg-amber-100 text-amber-800'
-                              : application.end_request_status === 'approved'
-                              ? 'bg-blue-100 text-blue-800'
-                              : 'bg-red-100 text-red-800'
-                          }`}
-                        >
-                          Tenancy End: {application.end_request_status}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {application.message && (
-                    <div className="mt-4 p-3 bg-gray-50 rounded">
-                      <p className="text-sm text-gray-700">
-                        {application.message}
-                      </p>
-                    </div>
-                  )}
-
-                  {application.end_request_status && application.end_request_status !== 'none' && (
-                    <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded">
-                      <p className="text-sm text-amber-800">
-                        <span className="font-semibold">Requested move-out:</span>{' '}
-                        {application.move_out_date
-                          ? new Date(application.move_out_date).toLocaleDateString()
-                          : 'Not set'}
-                      </p>
-                      {application.notice_submitted_at && (
-                        <p className="text-xs text-amber-700 mt-1">
-                          Notice submitted: {new Date(application.notice_submitted_at).toLocaleString()}
-                        </p>
-                      )}
-
-                      {application.end_request_status === 'requested' && (
-                        <div className="mt-3 flex flex-wrap items-center gap-2">
-                          <input
-                            type="date"
-                            value={tenancyDecisionDates[application.id] || ''}
-                            onChange={(event) =>
-                              setTenancyDecisionDates((prev) => ({
-                                ...prev,
-                                [application.id]: event.target.value,
-                              }))
-                            }
-                            className="px-2 py-1 border border-amber-300 rounded text-sm"
-                          />
-                          <button
-                            onClick={() => handleTenancyDecision(application.id, 'approve')}
-                            className="px-3 py-1 bg-green-600 text-white rounded text-sm hover:bg-green-700"
-                          >
-                            Approve End
-                          </button>
-                          <button
-                            onClick={() => handleTenancyDecision(application.id, 'decline')}
-                            className="px-3 py-1 bg-red-600 text-white rounded text-sm hover:bg-red-700"
-                          >
-                            Decline End
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Agent Recommendation */}
-                  {recommendations[application.id] && (
-                    <div className="mt-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
-                      <div className="flex items-start justify-between">
-                        <div className="flex items-start space-x-3 flex-1">
-                          <div className="p-2 bg-blue-100 rounded-lg">
-                            <User className="w-5 h-5 text-blue-600" />
-                          </div>
-                          <div className="flex-1">
-                            <h4 className="text-sm font-semibold text-blue-900 mb-1">
-                              Agent Recommendation
-                            </h4>
-                            <div className="space-y-2">
-                              <div className="flex items-center space-x-2">
-                                <span className="text-xs text-blue-700">Agent:</span>
-                                <span className="text-xs font-medium text-blue-900">
-                                  {recommendations[application.id].agent_details?.name || 
-                                   recommendations[application.id].agent_details?.email}
-                                </span>
-                              </div>
-                              <div className="flex items-center space-x-2">
-                                <span className="text-xs text-blue-700">Recommendation:</span>
-                                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-                                  recommendations[application.id].recommendation === 'approve'
-                                    ? 'bg-green-100 text-green-800'
-                                    : 'bg-red-100 text-red-800'
-                                }`}>
-                                  {recommendations[application.id].recommendation === 'approve' ? (
-                                    <>
-                                      <CheckCircle className="w-3 h-3 mr-1" />
-                                      Approve
-                                    </>
-                                  ) : (
-                                    <>
-                                      <XCircle className="w-3 h-3 mr-1" />
-                                      Reject
-                                    </>
-                                  )}
-                                </span>
-                              </div>
-                              <div className="flex items-center space-x-2">
-                                <span className="text-xs text-blue-700">Rating:</span>
-                                <div className="flex items-center">
-                                  {[...Array(5)].map((_, i) => (
-                                    <Star
-                                      key={i}
-                                      className={`w-3 h-3 ${
-                                        i < recommendations[application.id].rating
-                                          ? 'text-yellow-400 fill-yellow-400'
-                                          : 'text-gray-300'
-                                      }`}
-                                    />
-                                  ))}
-                                  <span className="ml-1 text-xs font-medium text-blue-900">
-                                    {recommendations[application.id].rating}/5
-                                  </span>
-                                </div>
-                              </div>
-                              {recommendations[application.id].notes && (
-                                <div className="mt-2 pt-2 border-t border-blue-200">
-                                  <p className="text-xs text-blue-700 mb-1">Notes:</p>
-                                  <p className="text-xs text-blue-900 whitespace-pre-wrap">
-                                    {recommendations[application.id].notes}
-                                  </p>
-                                </div>
-                              )}
-                              {recommendations[application.id].is_final_decision && (
-                                <div className="mt-2 pt-2 border-t border-blue-200">
-                                  <div className="flex items-center space-x-2">
-                                    <AlertCircle className="w-4 h-4 text-orange-600" />
-                                    <span className="text-xs font-medium text-orange-700">
-                                      Full Delegation - 24h Override Period
-                                    </span>
-                                  </div>
-                                  {recommendations[application.id].override_deadline && (
-                                    <p className="text-xs text-orange-600 mt-1">
-                                      Override by: {new Date(recommendations[application.id].override_deadline).toLocaleString()}
-                                    </p>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                        {recommendations[application.id].is_final_decision && 
-                         !recommendations[application.id].landlord_overridden && (
-                          <button
-                            onClick={() => {
-                              setSelectedRecommendation(recommendations[application.id]);
-                              setShowOverrideModal(true);
-                            }}
-                            className="ml-4 px-3 py-1.5 bg-orange-500 text-white rounded text-xs hover:bg-orange-600 whitespace-nowrap"
-                          >
-                            Override
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  )}
+        {loading ? (
+          <div className="bg-white border border-gray-200 rounded-lg p-8 text-center text-gray-500">
+            Loading applications...
+          </div>
+        ) : isDefaultView ? (
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            <div className="bg-white border border-gray-200 rounded-lg p-4">
+              <h2 className="text-lg font-semibold text-gray-900 mb-3">Rental Applications</h2>
+              {defaultRentalApplications.length === 0 ? (
+                <div className="p-6 text-center text-gray-500 border border-dashed border-gray-200 rounded">
+                  No rental applications.
                 </div>
+              ) : (
+                <div className="space-y-4">
+                  {defaultRentalApplications.map((application) => (
+                    <ApplicationCard
+                      key={application.id}
+                      application={application}
+                      busyActions={busyActions}
+                      tenancyDecisionDate={tenancyDecisionDates[application.id]}
+                      onTenancyDecisionDateChange={handleTenancyDecisionDateChange}
+                      onApplicationAction={handleApplicationAction}
+                      onTenancyDecision={handleTenancyDecision}
+                      onOpenDetails={setSelectedApplicationId}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white border border-gray-200 rounded-lg p-4">
+              <h2 className="text-lg font-semibold text-gray-900 mb-3">Tenancy End Requests</h2>
+              {defaultTenancyApplications.length === 0 ? (
+                <div className="p-6 text-center text-gray-500 border border-dashed border-gray-200 rounded">
+                  No tenancy end requests.
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {defaultTenancyApplications.map((application) => (
+                    <ApplicationCard
+                      key={application.id}
+                      application={application}
+                      busyActions={busyActions}
+                      tenancyDecisionDate={tenancyDecisionDates[application.id]}
+                      onTenancyDecisionDateChange={handleTenancyDecisionDateChange}
+                      onApplicationAction={handleApplicationAction}
+                      onTenancyDecision={handleTenancyDecision}
+                      onOpenDetails={setSelectedApplicationId}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : filteredApplications.length === 0 ? (
+          <div className="bg-white border border-gray-200 rounded-lg p-8 text-center text-gray-500">
+            No applications found for selected filters.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              {filteredApplications.map((application) => (
+                <ApplicationCard
+                  key={application.id}
+                  application={application}
+                  busyActions={busyActions}
+                  tenancyDecisionDate={tenancyDecisionDates[application.id]}
+                  onTenancyDecisionDateChange={handleTenancyDecisionDateChange}
+                  onApplicationAction={handleApplicationAction}
+                  onTenancyDecision={handleTenancyDecision}
+                  onOpenDetails={setSelectedApplicationId}
+                />
               ))}
             </div>
           )}
-        </div>
+
+        {selectedApplication && (
+          <div className="fixed inset-0 z-40">
+            <div className="absolute inset-0 bg-black/30" onClick={() => setSelectedApplicationId(null)} />
+            <div className="absolute right-0 top-0 h-full w-full sm:w-[30rem] bg-white shadow-xl border-l border-gray-200 overflow-y-auto">
+              <div className="p-5 space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <img
+                      src={selectedApplication.student?.avatar || '/default-avatar.png'}
+                      alt={selectedApplication.student?.name || 'Student'}
+                      className="w-10 h-10 rounded-full object-cover border border-gray-200"
+                    />
+                    <div>
+                      <h2 className="text-lg font-semibold text-gray-900">Application Details</h2>
+                      <p className="text-sm text-gray-600">{selectedApplication.student?.name}</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedApplicationId(null)}
+                    className="px-2 py-1 text-sm text-gray-600 hover:text-gray-900"
+                  >
+                    Close
+                  </button>
+                </div>
+
+                <img
+                  src={
+                    selectedApplication.listing?.cover_image ||
+                    (Array.isArray(selectedApplication.listing?.images) && selectedApplication.listing.images.length > 0
+                      ? selectedApplication.listing.images[0]
+                      : null) ||
+                    selectedApplication.listing?.property_cover_image ||
+                    '/placeholder.png'
+                  }
+                  alt={selectedApplication.listing?.title || 'Listing'}
+                  className="w-full h-44 rounded-lg object-cover border border-gray-200"
+                />
+
+                <div className="border border-gray-200 rounded-lg p-3 space-y-2 text-sm">
+                  <p>
+                    <span className="font-medium text-gray-800">Student:</span> {selectedApplication.student?.name}
+                  </p>
+                  <p>
+                    <span className="font-medium text-gray-800">Email:</span> {selectedApplication.student?.email}
+                  </p>
+                  <p>
+                    <span className="font-medium text-gray-800">University:</span>{' '}
+                    {selectedApplication.student?.university || 'N/A'}
+                  </p>
+                  <p>
+                    <span className="font-medium text-gray-800">Property:</span>{' '}
+                    {selectedApplication.listing?.property_name || 'N/A'}
+                  </p>
+                  <p>
+                    <span className="font-medium text-gray-800">Unit:</span>{' '}
+                    {selectedApplication.listing?.unit_number || selectedApplication.listing?.unit_type_display || 'N/A'}
+                  </p>
+                  <p>
+                    <span className="font-medium text-gray-800">Listing:</span>{' '}
+                    {selectedApplication.listing?.title || 'N/A'}
+                  </p>
+                  <p>
+                    <span className="font-medium text-gray-800">Status:</span> {selectedApplication.status}
+                  </p>
+                  <p>
+                    <span className="font-medium text-gray-800">Applied on:</span>{' '}
+                    {new Date(selectedApplication.created_at).toLocaleString()}
+                  </p>
+                  <p>
+                    <span className="font-medium text-gray-800">Planned move-in:</span>{' '}
+                    {selectedApplication.move_in_at
+                      ? new Date(selectedApplication.move_in_at).toLocaleString()
+                      : 'Not provided'}
+                  </p>
+                </div>
+
+                {selectedApplication.message && (
+                  <div className="p-3 bg-gray-50 border border-gray-200 rounded text-sm text-gray-700">
+                    {selectedApplication.message}
+                  </div>
+                )}
+
+                {selectedApplication.status === 'pending' && (
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => handleApplicationAction(selectedApplication.id, 'approve')}
+                      disabled={!!busyActions[`${selectedApplication.id}-approve`]}
+                      className="px-3 py-1.5 bg-green-600 text-white rounded text-sm hover:bg-green-700 disabled:opacity-60"
+                    >
+                      {busyActions[`${selectedApplication.id}-approve`] ? 'Saving...' : 'Approve'}
+                    </button>
+                    <button
+                      onClick={() => handleApplicationAction(selectedApplication.id, 'reject')}
+                      disabled={!!busyActions[`${selectedApplication.id}-reject`]}
+                      className="px-3 py-1.5 bg-red-600 text-white rounded text-sm hover:bg-red-700 disabled:opacity-60"
+                    >
+                      {busyActions[`${selectedApplication.id}-reject`] ? 'Saving...' : 'Reject'}
+                    </button>
+                  </div>
+                )}
+
+                {selectedApplication.end_request_status && selectedApplication.end_request_status !== 'none' && (
+                  <div className="p-3 bg-amber-50 border border-amber-200 rounded">
+                    <p className="text-sm text-amber-800">
+                      <span className="font-semibold">Tenancy End:</span> {selectedApplication.end_request_status}
+                    </p>
+                    <p className="text-sm text-amber-800 mt-1">
+                      <span className="font-semibold">Requested move-out:</span>{' '}
+                      {selectedApplication.move_out_date
+                        ? new Date(selectedApplication.move_out_date).toLocaleDateString()
+                        : 'Not set'}
+                    </p>
+                    {selectedApplication.end_request_status === 'requested' && (
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <input
+                          type="date"
+                          value={tenancyDecisionDates[selectedApplication.id] || ''}
+                          onChange={(event) => handleTenancyDecisionDateChange(selectedApplication.id, event.target.value)}
+                          className="px-2 py-1 border border-amber-300 rounded text-sm"
+                        />
+                        <button
+                          onClick={() => handleTenancyDecision(selectedApplication.id, 'approve')}
+                          disabled={!!busyActions[`${selectedApplication.id}-tenancy-approve`]}
+                          className="px-3 py-1 bg-green-600 text-white rounded text-sm hover:bg-green-700 disabled:opacity-60"
+                        >
+                          {busyActions[`${selectedApplication.id}-tenancy-approve`] ? 'Saving...' : 'Approve End'}
+                        </button>
+                        <button
+                          onClick={() => handleTenancyDecision(selectedApplication.id, 'decline')}
+                          disabled={!!busyActions[`${selectedApplication.id}-tenancy-decline`]}
+                          className="px-3 py-1 bg-red-600 text-white rounded text-sm hover:bg-red-700 disabled:opacity-60"
+                        >
+                          {busyActions[`${selectedApplication.id}-tenancy-decline`] ? 'Saving...' : 'Decline End'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Override Decision Modal */}
-      {showOverrideModal && selectedRecommendation && (
-        <OverrideDecisionModal
-          recommendation={selectedRecommendation}
-          onClose={() => {
-            setShowOverrideModal(false);
-            setSelectedRecommendation(null);
-          }}
-          onSuccess={() => {
-            setShowOverrideModal(false);
-            setSelectedRecommendation(null);
-            fetchApplications();
-            fetchRecommendations();
-          }}
-        />
-      )}
     </DashboardLayout>
   );
 }
+

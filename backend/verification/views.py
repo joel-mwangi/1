@@ -14,6 +14,24 @@ class VerificationViewSet(viewsets.ModelViewSet):
 	serializer_class = VerificationSerializer
 	permission_classes = [permissions.IsAuthenticated]
 	REQUIRED_STUDENT_DOC_TYPES = ['student_id', 'enrollment_letter']
+	STUDENT_DOC_TYPES = ['student_id', 'enrollment_letter', 'profile_photo']
+	LANDLORD_DOC_TYPES = ['national_id', 'property_proof']
+
+	def get_queryset(self):
+		queryset = super().get_queryset()
+		scope = self.request.query_params.get('scope')
+		if scope not in ['student', 'landlord', 'all', None]:
+			scope = 'student'
+		if scope == 'student':
+			queryset = queryset.filter(verification_type__in=self.STUDENT_DOC_TYPES)
+		elif scope == 'landlord':
+			queryset = queryset.filter(verification_type__in=self.LANDLORD_DOC_TYPES)
+		elif scope == 'all':
+			pass
+		status_filter = self.request.query_params.get('status')
+		if status_filter in ['pending', 'approved', 'rejected']:
+			queryset = queryset.filter(status=status_filter)
+		return queryset.order_by('-submitted_at')
 
 	def perform_create(self, serializer):
 		serializer.save(user = self.request.user)
@@ -92,8 +110,16 @@ class VerificationViewSet(viewsets.ModelViewSet):
 		if request.user.role != 'admin':
 			return Response({"error": "Only admins can review verifications"}, status=status.HTTP_403_FORBIDDEN)
 		try:
+			scope = request.query_params.get('scope', 'student')
+			if scope == 'landlord':
+				verification_types = self.LANDLORD_DOC_TYPES
+			elif scope == 'all':
+				verification_types = self.STUDENT_DOC_TYPES + self.LANDLORD_DOC_TYPES
+			else:
+				verification_types = self.STUDENT_DOC_TYPES
+
 			verifications = Verification.objects.filter(
-				verification_type__in=['student_id', 'enrollment_letter', 'profile_photo'],
+				verification_type__in=verification_types,
 				status='pending'
 			).select_related('user').order_by('submitted_at')
 		except (OperationalError, ProgrammingError):

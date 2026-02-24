@@ -13,6 +13,7 @@ from django.db.models import Q, Count
 from django.utils.timesince import timesince
 from django.core.files.storage import default_storage
 from django.core.files.base import ContentFile
+from verification.models import Verification
 import logging
 User = get_user_model()
 
@@ -353,6 +354,26 @@ class UserViewSet(viewsets.ModelViewSet):
                 landlord.national_id = national_id
                 landlord.proof_of_property = file_path
                 landlord.save()
+
+            # Create or update verification records for landlord docs
+            def upsert_verification(user_obj, verification_type, document_path=None):
+                verification, created = Verification.objects.get_or_create(
+                    user=user_obj,
+                    verification_type=verification_type,
+                    defaults={'document': document_path}
+                )
+                if not created:
+                    if document_path is not None:
+                        verification.document = document_path
+                    verification.status = 'pending'
+                    verification.rejection_reason = ''
+                    verification.approver = None
+                    verification.reviewed_at = None
+                    verification.save()
+
+            # Track landlord document verifications
+            upsert_verification(user, 'national_id', None)
+            upsert_verification(user, 'property_proof', file_path)
 
         # Log the application submission
         logger = logging.getLogger('users')

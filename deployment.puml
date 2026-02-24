@@ -1,57 +1,52 @@
-@startuml Homebase_Deployment_Implemented
-title Homebase Deployment Diagram (Implemented Stack on Vercel + Render)
-left to right direction
+@startuml Homebase_Deployment_Diagram
+title Homebase Platform - Deployment Diagram
+
 skinparam componentStyle rectangle
-skinparam packageStyle rectangle
-
-actor "User" as User
-actor "Admin/Landlord/Student" as Staff
-
-cloud "Vercel" as Vercel {
-  node "Frontend Runtime" as Frontend {
-    artifact "Next.js Web App\n(frontend/)" as UIPages
-    artifact "NextAuth Route\n/app/api/auth/[...nextauth]" as NextApi
-  }
+skinparam backgroundColor #FEFEFE
+skinparam component {
+  BackgroundColor #E1F5FE
+  BorderColor #0288D1
+  FontColor #01579B
+  FontSize 12
+  FontName Arial
 }
 
-cloud "Render" as Render {
-  node "Backend Runtime" as Backend {
-    artifact "Gunicorn + Django REST API\n(backend/)" as DjangoAPI
-    artifact "Celery Worker" as CeleryWorker
-    artifact "Celery Beat\n(django-celery-beat scheduler)" as CeleryBeat
-    database "SQLite DB\nbackend/db.sqlite3 (default)" as Sqlite
-    folder "Local Media Storage\nMEDIA_ROOT=/backend/media" as Media
-  }
+actor "Student User" as Student
+actor "Landlord User" as Landlord
+actor "Admin User" as Admin
+
+rectangle "<b>Client Tier</b>\n(Web Browsers)" as Client {
+  artifact "Next.js Application\n(React Frontend)" as Frontend
 }
 
-cloud "External Services" as External {
-  artifact "M-Pesa API" as Mpesa
-  artifact "OAuth Providers\nGoogle/Facebook/GitHub" as OAuth
-  artifact "Redis\n(CELERY_BROKER_URL / RESULT_BACKEND)" as Redis
-  artifact "Email Console Backend\n(Django console output)" as EmailConsole
+rectangle "<b>Hosting Tier</b>\n(Vercel)" as Vercel {
+  component "Static Files\nServer-Side Rendering" as NextJS
 }
 
-User --> UIPages : HTTPS
-Staff --> UIPages : HTTPS
-UIPages --> DjangoAPI : HTTPS REST/JSON\nNEXT_PUBLIC_API_URL
-NextApi --> DjangoAPI : Server-to-server calls
+rectangle "<b>Application & Database Tier</b>\n(Railway)" as Railway {
+  database "<b>PostgreSQL Database</b>\n\n- Users\n- Properties\n- Bookings\n- Reviews" as DB
+  
+  component "<b>Django REST API</b>\n\n- Business Logic\n- Authentication\n- Request Handling" as Django
+}
 
-DjangoAPI --> Sqlite : ORM / SQL
-DjangoAPI --> Media : upload/read files
-DjangoAPI --> Redis : enqueue async tasks
-CeleryWorker --> Redis : consume tasks
-CeleryBeat --> Redis : publish scheduled tasks
-CeleryWorker --> Sqlite : updates / side effects
+rectangle "<b>External Services</b>" as External {
+  storage "Cloudinary\n(Media Storage)" as Cloudinary
+  queue "M-Pesa API\n(Payment Gateway)" as MPesa
+  queue "SMTP Service\n(Email Notifications)" as Email
+}
 
-DjangoAPI --> Mpesa : STK push / payment ops
-Mpesa --> DjangoAPI : webhook callback\n/payments/mpesa/stk-callback/
-DjangoAPI --> OAuth : social login flow
-DjangoAPI --> EmailConsole : password reset / notifications
-CeleryWorker --> EmailConsole : async notifications
+Student --> Client : HTTPS
+Landlord --> Client : HTTPS
+Admin --> Client : HTTPS
 
-note bottom of Backend
-Deployment targets are Vercel (frontend) and Render (backend).
-Internal components shown are limited to what is implemented in the repo.
-end note
+Client --> Vercel : Deployed to
+Vercel --> NextJS : Hosts
+
+NextJS --> Django : REST API Calls (HTTPS)
+
+Django --> DB : Database Connection (Internal)
+Django --> Cloudinary : Image Upload/Retrieval
+Django --> MPesa : Payment Processing
+Django --> Email : Notifications
 
 @enduml

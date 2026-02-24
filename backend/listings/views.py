@@ -3,6 +3,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.parsers import JSONParser
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from django.db import transaction
 from django.db.models import Q, Avg, Sum
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -19,12 +20,6 @@ from .serializers import (
 )
 from users.permissions import IsStudentOrAdmin
 from profiles.models import Profile
-
-# Import notification service for maintenance notifications
-try:
-    from agents.notifications import NotificationService
-except ImportError:
-    NotificationService = None
 
 
 class IsLandlordOrReadOnly(permissions.BasePermission):
@@ -202,9 +197,32 @@ class ListingViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        bookings = Booking.objects.filter(listing__landlord=request.user).select_related('student', 'listing')
+        bookings = Booking.objects.filter(listing__landlord=request.user).select_related(
+            'student',
+            'listing',
+            'listing__parent_property',
+        )
+
+        def to_absolute_media_url(path):
+            if not path:
+                return None
+            if path.startswith('http://') or path.startswith('https://'):
+                return path
+            if path.startswith('/media/'):
+                return request.build_absolute_uri(path)
+            return request.build_absolute_uri(f'/media/{path}')
+
         data = []
         for booking in bookings:
+            listing_images = booking.listing.images if booking.listing.images else []
+            listing_images = [to_absolute_media_url(img) for img in listing_images if img]
+            property_images = (
+                booking.listing.parent_property.images
+                if booking.listing.parent_property and booking.listing.parent_property.images
+                else []
+            )
+            property_images = [to_absolute_media_url(img) for img in property_images if img]
+
             data.append({
                 'id': booking.id,
                 'student': {
@@ -214,8 +232,17 @@ class ListingViewSet(viewsets.ModelViewSet):
                     'avatar': getattr(booking.student, 'avatar', None),
                 },
                 'listing': {
+                    'id': booking.listing.id,
                     'title': booking.listing.title,
                     'address': booking.listing.address,
+                    'unit_number': booking.listing.unit_number,
+                    'unit_type': booking.listing.unit_type,
+                    'unit_type_display': booking.listing.get_unit_type_display() if booking.listing.unit_type else '',
+                    'images': listing_images,
+                    'cover_image': listing_images[0] if listing_images else None,
+                    'property_name': booking.listing.parent_property.name if booking.listing.parent_property else '',
+                    'property_images': property_images,
+                    'property_cover_image': property_images[0] if property_images else None,
                 },
                 'status': booking.status,
                 'created_at': booking.created_at,
@@ -248,53 +275,68 @@ class ListingViewSet(viewsets.ModelViewSet):
 
         action = request.data.get('action')
         reason = request.data.get('reason', '')
+        auto_rejected_count = 0
 
         if action == 'approve':
-            was_approved = booking.status == 'approved'
-            booking.status = 'approved'
-            # Keep approve idempotent: only create side-effects once.
-            if not was_approved:
-                # Create single initial payment (security deposit + first month's rent)
-                # Initial payment:
-                # - month-to-month: deposit + first month
-                # - fixed term: deposit + full lease months upfront
-                initial_months = booking.listing.get_initial_rent_months()
-                total_initial_amount = booking.security_deposit + (booking.monthly_rent * initial_months)
-                existing_initial_payment = Payment.objects.filter(
-                    booking=booking,
-                    payment_type='initial'
-                ).first()
+            with transaction.atomic():
+                booking = Booking.objects.select_for_update().select_related('listing').get(
+                    id=booking.id,
+                    listing__landlord=request.user
+                )
+                was_approved = booking.status == 'approved'
+                booking.status = 'approved'
+                booking.save(update_fields=['status', 'updated_at'])
 
-                if not existing_initial_payment:
-                    Payment.objects.create(
-                        payer=booking.student,
-                        payee=booking.listing.landlord,
-                        amount=total_initial_amount,
-                        payment_type='initial',
-                        listing=booking.listing,
+                # Once one student is approved for a unit, automatically reject
+                # all other open applications for the same unit.
+                auto_rejected_count = Booking.objects.filter(
+                    listing=booking.listing,
+                    status__in=['pending', 'approved']
+                ).exclude(id=booking.id).update(
+                    status='rejected',
+                    notes='Auto-rejected: another student was approved for this unit.'
+                )
+
+                # Keep approve idempotent: only create side-effects once.
+                if not was_approved:
+                    # Create single initial payment (security deposit + first month's rent)
+                    # Initial payment:
+                    # - month-to-month: deposit + first month
+                    # - fixed term: deposit + full lease months upfront
+                    initial_months = booking.listing.get_initial_rent_months()
+                    total_initial_amount = booking.security_deposit + (booking.monthly_rent * initial_months)
+                    existing_initial_payment = Payment.objects.filter(
                         booking=booking,
-                        status='pending',
-                        reference=f"initial_{booking.id}_{timezone.now().strftime('%Y%m%d%H%M%S%f')}",
-                        due_date=timezone.now() + timedelta(days=7)  # Due in 7 days
-                    )
+                        payment_type='initial'
+                    ).first()
 
-                # Calculate and create commission if applicable
-                from agents.services import calculate_and_create_commission
-                calculate_and_create_commission(booking)
+                    if not existing_initial_payment:
+                        Payment.objects.create(
+                            payer=booking.student,
+                            payee=booking.listing.landlord,
+                            amount=total_initial_amount,
+                            payment_type='initial',
+                            listing=booking.listing,
+                            booking=booking,
+                            status='pending',
+                            reference=f"initial_{booking.id}_{timezone.now().strftime('%Y%m%d%H%M%S%f')}",
+                            due_date=timezone.now() + timedelta(days=7)  # Due in 7 days
+                        )
+
         elif action == 'reject':
             booking.status = 'rejected'
             booking.notes = reason
+            booking.save(update_fields=['status', 'notes', 'updated_at'])
         else:
             return Response(
                 {'error': 'Invalid action'},
                 status=status.HTTP_400_BAD_REQUEST
             )
-
-        booking.save()
         return Response({
             'id': booking.id,
             'status': booking.status,
-            'message': 'Application updated successfully'
+            'message': 'Application updated successfully',
+            'auto_rejected_count': auto_rejected_count,
         })
 
     @action(detail=False, methods=['get'], permission_classes=[permissions.AllowAny])
@@ -822,15 +864,6 @@ class MaintenanceRequestViewSet(viewsets.ModelViewSet):
             queryset = MaintenanceRequest.objects.all()
         elif user.role == 'landlord':
             queryset = MaintenanceRequest.objects.filter(listing__landlord=user)
-        elif user.role == 'agent':
-            # Agents see maintenance requests ONLY for properties they're assigned to with active status
-            from agents.models import PropertyAgent
-            assigned_property_ids = PropertyAgent.objects.filter(
-                agent=user,
-                status='active',
-                can_coordinate_maintenance=True
-            ).values_list('property_id', flat=True)
-            queryset = MaintenanceRequest.objects.filter(property_id__in=assigned_property_ids)
         else:
             queryset = MaintenanceRequest.objects.filter(tenant=user)
 
@@ -873,32 +906,11 @@ class MaintenanceRequestViewSet(viewsets.ModelViewSet):
             property=listing.parent_property
         )
         
-        # Determine if there's an assigned agent for this property
-        if hasattr(maintenance_request, 'property') and maintenance_request.property:
-            try:
-                from agents.models import PropertyAgent
-                agent_assignment = PropertyAgent.objects.get(
-                    property=maintenance_request.property,
-                    status='active',
-                    can_coordinate_maintenance=True
-                )
-                maintenance_request.assigned_agent = agent_assignment.agent
-                maintenance_request.save()
-            except PropertyAgent.DoesNotExist:
-                pass  # No agent assigned
-        
-        # Send notification to agent or landlord
-        if NotificationService:
-            try:
-                NotificationService.notify_maintenance_reported(maintenance_request)
-            except Exception as e:
-                # Log error but don't fail the maintenance request creation
-                pass
 
     @action(detail=True, methods=['post'])
     def update_status(self, request, pk=None):
         maintenance_request = self.get_object()
-        if request.user.role not in ['landlord', 'admin', 'agent']:
+        if request.user.role not in ['landlord', 'admin']:
             return Response(
                 {'error': 'Not authorized to update maintenance status'},
                 status=status.HTTP_403_FORBIDDEN
@@ -936,124 +948,6 @@ class MaintenanceRequestViewSet(viewsets.ModelViewSet):
         maintenance_request.save()
         return Response(MaintenanceRequestSerializer(maintenance_request).data)
 
-    @action(detail=True, methods=['post', 'patch'], url_path='agent-update')
-    def agent_update(self, request, pk=None):
-        """
-        Agent updates maintenance ticket with inspection photos, urgency, service provider details, etc.
-        """
-        maintenance_request = self.get_object()
-        user = request.user
-
-        # Check if user is the assigned agent or has permission
-        if user.role != 'agent' and user.role != 'landlord' and user.role != 'admin':
-            return Response(
-                {'error': 'Only agents, landlords, or admins can update maintenance tickets'},
-                status=status.HTTP_403_FORBIDDEN
-            )
-
-        # Update agent-specific fields
-        if 'agent_inspection_photos' in request.data:
-            maintenance_request.agent_inspection_photos = request.data['agent_inspection_photos']
-        
-        if 'agent_urgency_level' in request.data:
-            urgency = request.data['agent_urgency_level']
-            if urgency not in dict(MaintenanceRequest.AGENT_URGENCY_CHOICES):
-                return Response(
-                    {'error': 'Invalid urgency level'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-            maintenance_request.agent_urgency_level = urgency
-        
-        if 'service_provider_name' in request.data:
-            maintenance_request.service_provider_name = request.data['service_provider_name']
-        
-        if 'service_provider_contact' in request.data:
-            maintenance_request.service_provider_contact = request.data['service_provider_contact']
-        
-        if 'estimated_cost' in request.data:
-            maintenance_request.estimated_cost = request.data['estimated_cost']
-        
-        if 'final_cost' in request.data:
-            maintenance_request.final_cost = request.data['final_cost']
-        
-        if 'agent_notes' in request.data:
-            maintenance_request.agent_notes = request.data['agent_notes']
-        
-        if 'status' in request.data:
-            new_status = request.data['status']
-            if new_status not in dict(MaintenanceRequest.STATUS_CHOICES):
-                return Response(
-                    {'error': 'Invalid status'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-            maintenance_request.status = new_status
-            if new_status == 'completed':
-                maintenance_request.completed_date = timezone.now()
-
-        if 'scheduled_at' in request.data:
-            scheduled_at_raw = request.data.get('scheduled_at')
-            if scheduled_at_raw:
-                scheduled_at = parse_datetime(scheduled_at_raw)
-                if not scheduled_at:
-                    return Response(
-                        {'error': 'Invalid scheduled_at datetime format.'},
-                        status=status.HTTP_400_BAD_REQUEST
-                    )
-                if timezone.is_naive(scheduled_at):
-                    scheduled_at = timezone.make_aware(scheduled_at, timezone.get_current_timezone())
-                maintenance_request.scheduled_at = scheduled_at
-            else:
-                maintenance_request.scheduled_at = None
-
-        maintenance_request.save()
-        
-        # Send notification to landlord about maintenance update
-        if NotificationService:
-            try:
-                NotificationService.notify_maintenance_updated(maintenance_request)
-            except Exception as e:
-                # Log error but don't fail the update
-                pass
-        
-        return Response(MaintenanceRequestSerializer(maintenance_request).data)
-
-    @action(detail=True, methods=['post'], url_path='request-payment')
-    def request_payment(self, request, pk=None):
-        """
-        Agent requests payment approval from landlord for maintenance work.
-        """
-        maintenance_request = self.get_object()
-        user = request.user
-
-        # Check if user is the assigned agent
-        if user.role != 'agent' and user.role != 'admin':
-            return Response(
-                {'error': 'Only agents can request payment approval'},
-                status=status.HTTP_403_FORBIDDEN
-            )
-
-        # Ensure final cost is provided
-        final_cost = request.data.get('final_cost')
-        if not final_cost:
-            return Response(
-                {'error': 'Final cost is required to request payment'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        maintenance_request.final_cost = final_cost
-        maintenance_request.status = 'completed'
-        maintenance_request.completed_date = timezone.now()
-        maintenance_request.save()
-
-        # Send notification to landlord for payment approval
-        if NotificationService:
-            try:
-                NotificationService.notify_maintenance_updated(maintenance_request)
-            except Exception as e:
-                # Log error but don't fail the request
-                pass
-
-        return Response(MaintenanceRequestSerializer(maintenance_request).data)
 
     @action(detail=True, methods=['post'], url_path='approve-payment')
     def approve_payment(self, request, pk=None):

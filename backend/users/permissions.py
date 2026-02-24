@@ -14,12 +14,6 @@ class IsLandlord(BasePermission):
     def has_permission(self, request, view):
         return request.user.is_authenticated and request.user.role == 'landlord'
 
-class IsAgent(BasePermission):
-    """
-    Custom permission to only allow agents to access the view.
-    """
-    def has_permission(self, request, view):
-        return False
 
 class IsAdmin(BasePermission):
     """
@@ -28,15 +22,6 @@ class IsAdmin(BasePermission):
     def has_permission(self, request, view):
         return request.user.is_authenticated and request.user.role == 'admin'
 
-class IsLandlordOrAgent(BasePermission):
-    """
-    Custom permission to allow both landlords and agents to access the view.
-    """
-    def has_permission(self, request, view):
-        return (
-            request.user.is_authenticated and
-            request.user.role in ['landlord']
-        )
 
 class IsStudentOrAdmin(BasePermission):
     """

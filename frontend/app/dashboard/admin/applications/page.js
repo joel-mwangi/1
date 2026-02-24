@@ -1,4 +1,7 @@
-"use client";
+'use client';
+
+import { toast } from 'react-toastify';
+import { getApiErrorMessage, getFriendlyErrorMessage } from '@/utils/errorHandling';
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import DashboardLayout from '@/components/dashboard/DashboardLayout';
@@ -7,32 +10,62 @@ import { adminSidebarItems } from '../page';
 export default function ApplicationsPage() {
   const { data: session } = useSession();
   const [applications, setApplications] = useState([]);
+  const [landlords, setLandlords] = useState([]);
   const [pendingUsers, setPendingUsers] = useState([]);
   const [activeTab, setActiveTab] = useState('applications'); // applications, userApprovals
 
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('all'); // all, pending, approved, rejected
+  const [landlordFilter, setLandlordFilter] = useState('all');
 
   useEffect(() => {
     if (session) {
       fetchApplications();
-      fetchPendingUsers();
     }
-  }, [session, filter]);
+  }, [session, filter, landlordFilter]);
+
+  useEffect(() => {
+    if (session) {
+      fetchPendingUsers();
+      fetchLandlords();
+    }
+  }, [session]);
 
   const fetchApplications = async () => {
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/admin/applications/?status=${filter}`, {
+      const params = new URLSearchParams({ status: filter });
+      if (landlordFilter !== 'all') {
+        params.set('landlord_id', landlordFilter);
+      }
+
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/admin/applications/?${params.toString()}`, {
         headers: {
           'Authorization': `Bearer ${session.accessToken}`,
         },
       });
-      if (!response.ok) throw new Error('Failed to fetch applications');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       const data = await response.json();
       setApplications(data);
     } catch (error) {
       console.error('Error fetching applications:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+    }
+  };
+
+  const fetchLandlords = async () => {
+    try {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/admin/users/?role=landlord`, {
+        headers: {
+          'Authorization': `Bearer ${session.accessToken}`,
+        },
+      });
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
+      const data = await response.json();
+      setLandlords(Array.isArray(data) ? data : []);
+    } catch (error) {
+      console.error('Error fetching landlords:', error);
+      toast.error(getFriendlyErrorMessage(error, 'Could not load landlords for filtering.'));
     }
   };
 
@@ -47,11 +80,12 @@ export default function ApplicationsPage() {
         body: JSON.stringify({ action, reason }),
       });
 
-      if (!response.ok) throw new Error('Failed to update application');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       fetchApplications(); // Refresh the list
     } catch (error) {
       console.error('Error updating application:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -62,14 +96,15 @@ export default function ApplicationsPage() {
           'Authorization': `Bearer ${session.accessToken}`,
         },
       });
-      if (!response.ok) throw new Error('Failed to fetch pending users');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       const data = await response.json();
 
-      // Data is now included in the main response with landlord_data and agent_data fields
+      // Data is now included in the main response with landlord_data fields
       setPendingUsers(data);
     } catch (error) {
       console.error('Error fetching pending users:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -105,7 +140,8 @@ export default function ApplicationsPage() {
       fetchPendingUsers(); // Refresh the list
     } catch (error) {
       console.error(`Error ${action}ing user role:`, error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -137,6 +173,18 @@ export default function ApplicationsPage() {
                 <option value="pending">Pending</option>
                 <option value="approved">Approved</option>
                 <option value="rejected">Rejected</option>
+              </select>
+              <select
+                value={landlordFilter}
+                onChange={(e) => setLandlordFilter(e.target.value)}
+                className="p-2 border rounded"
+              >
+                <option value="all">All Landlords</option>
+                {landlords.map((landlord) => (
+                  <option key={landlord.id} value={landlord.id}>
+                    {landlord.name || landlord.email}
+                  </option>
+                ))}
               </select>
             </div>
           )}
@@ -258,7 +306,7 @@ export default function ApplicationsPage() {
           <div className="bg-white rounded-lg shadow overflow-hidden">
             <div className="p-6 border-b border-gray-200">
               <h2 className="text-lg font-medium">User Approvals</h2>
-              <p className="text-sm text-gray-600 mt-1">Approve users to become landlords or agents</p>
+              <p className="text-sm text-gray-600 mt-1">Approve users to become landlords</p>
             </div>
             <div className="divide-y divide-gray-200">
               {pendingUsers.length === 0 ? (
@@ -313,31 +361,37 @@ export default function ApplicationsPage() {
                             </div>
                           )}
 
-                          {user.agent_data && (
-                            <div className="mt-4 p-4 bg-green-50 border border-green-200 rounded-lg">
-                              <h4 className="text-sm font-semibold text-green-900 mb-3">Agent Application Information</h4>
-                              <div className="space-y-3">
-                                <div>
-                                  <span className="text-sm font-medium text-green-800">National ID: </span>
-                                  <span className="text-sm text-green-700">{user.agent_data.national_id || 'Not provided'}</span>
-                                </div>
-                                <div>
-                                  <span className="text-sm font-medium text-green-800">Campus Region: </span>
-                                  <span className="text-sm text-green-700">{user.agent_data.campus_region || 'Not specified'}</span>
-                                </div>
-                              </div>
-                            </div>
-                          )}
                         </div>
                       </div>
                       <div className="flex flex-col space-y-2">
                         <span className="px-3 py-1 rounded-full text-sm font-medium bg-yellow-100 text-yellow-800">
                           Pending Approval
                         </span>
+                        {user.landlord_data?.verification && (
+                          <span className={`px-3 py-1 rounded-full text-sm font-medium ${
+                            user.landlord_data.verification.is_complete
+                              ? 'bg-green-100 text-green-800'
+                              : 'bg-gray-100 text-gray-800'
+                          }`}>
+                            {user.landlord_data.verification.is_complete ? 'Docs Approved' : 'Docs Pending'}
+                          </span>
+                        )}
+                        <a
+                          href="/dashboard/admin/verification-review"
+                          className="text-sm text-indigo-600 hover:text-indigo-800 underline"
+                        >
+                          Review Documents
+                        </a>
                         <div className="flex space-x-2">
                           <button
                             onClick={() => handleUserApproval(user.id, 'approve')}
-                            className="px-3 py-1 bg-green-500 text-white rounded text-sm hover:bg-green-600"
+                            disabled={user.landlord_data?.verification && !user.landlord_data.verification.is_complete}
+                            className={`px-3 py-1 rounded text-sm ${
+                              user.landlord_data?.verification && !user.landlord_data.verification.is_complete
+                                ? 'bg-gray-300 text-gray-600 cursor-not-allowed'
+                                : 'bg-green-500 text-white hover:bg-green-600'
+                            }`}
+                            title={user.landlord_data?.verification && !user.landlord_data.verification.is_complete ? 'Approve after documents are verified' : ''}
                           >
                             Approve
                           </button>
@@ -360,3 +414,4 @@ export default function ApplicationsPage() {
     </DashboardLayout>
   );
 }
+

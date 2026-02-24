@@ -1,4 +1,7 @@
-"use client";
+'use client';
+
+import { toast } from 'react-toastify';
+import { getApiErrorMessage, getFriendlyErrorMessage } from '@/utils/errorHandling';
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import DashboardLayout from '@/components/dashboard/DashboardLayout';
@@ -27,7 +30,7 @@ export default function PaymentsPage() {
           'Authorization': `Bearer ${session.accessToken}`,
         },
       });
-      if (!response.ok) throw new Error('Failed to fetch payments');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       const data = await response.json();
       const list = Array.isArray(data) ? data : (data.results || []);
       const landlordPayments = list.filter(
@@ -36,7 +39,8 @@ export default function PaymentsPage() {
       setAllPayments(landlordPayments);
     } catch (error) {
       console.error('Error fetching payments:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -107,7 +111,8 @@ export default function PaymentsPage() {
       fetchPayments();
     } catch (error) {
       console.error(`Error ${action}ing payment:`, error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     }
   };
 
@@ -298,3 +303,4 @@ export default function PaymentsPage() {
     </DashboardLayout>
   );
 }
+

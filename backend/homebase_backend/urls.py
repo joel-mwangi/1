@@ -35,6 +35,7 @@ urlpatterns = [
         path('verification/', include('verification.urls')),
         path('admin/', include('admin_api.urls')),
         path('agents/', include('agents.urls')),
+        path('landlord/', include('agents.urls')),
     ])),
 
 

@@ -211,7 +211,7 @@ if (status === "loading") {
               </div>
               <p className="text-gray-600 mb-4">15 users awaiting verification</p>
               <Link
-                href="/dashboard/admin/users"
+                href="/dashboard/admin/verification-review"
                 className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-gradient-to-r from-amber-600 to-amber-700 text-white rounded-lg hover:from-amber-700 hover:to-amber-800 transition-all duration-200 shadow-sm hover:shadow-md text-sm font-medium"
               >
                 <Shield className="w-4 h-4" />
@@ -376,3 +376,4 @@ if (status === "loading") {
     </DashboardLayout>
   );
 }
+

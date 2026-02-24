@@ -55,7 +55,7 @@ export default function PropertyForm({ property = null }) {
     const fetchProperties = async () => {
       setLoadingProperties(true);
       try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/agents/properties/`, {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/landlord/properties/`, {
           headers: {
             Authorization: `Bearer ${session.accessToken}`,
           },
@@ -382,3 +382,4 @@ export default function PropertyForm({ property = null }) {
     </form>
   );
 }
+

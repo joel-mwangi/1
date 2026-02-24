@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.db import transaction
 from django.contrib import messages
-from .models import User, Student, Landlord, Agent
+from .models import User, Student, Landlord
 
 @admin.register(User)
 class UserAdmin(admin.ModelAdmin):
@@ -28,8 +28,6 @@ class UserAdmin(admin.ModelAdmin):
                 obj.student.delete()
             if hasattr(obj, 'landlord'):
                 obj.landlord.delete()
-            if hasattr(obj, 'agent'):
-                obj.agent.delete()
 
             # Delete the user
             super().delete_model(request, obj)
@@ -101,7 +99,3 @@ class LandlordAdmin(admin.ModelAdmin):
     list_display = ('user', 'national_id')
     search_fields = ('user__email', 'national_id')
 
-@admin.register(Agent)
-class AgentAdmin(admin.ModelAdmin):
-    list_display = ('user', 'national_id', 'campus_region')
-    search_fields = ('user__email', 'national_id', 'campus_region')

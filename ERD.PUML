@@ -1,508 +1,109 @@
-@startuml HomebaseERD
-hide circle
+@startuml HomebaseCoreERD
+hide methods
+hide stereotypes
 skinparam linetype ortho
-skinparam classAttributeIconSize 0
+skinparam roundcorner 8
+skinparam shadowing false
 
-entity "User" as User {
-  *id : bigint <<PK>>
+entity "users_user" as users_user {
+  * id : bigint
   --
-  email : varchar(254) <<UQ>>
-  role : varchar(20)
-  requested_role : varchar(20)?
-  phone : varchar(20)?
-  access_permissions_cache : json
-  last_verification_check : datetime?
-}
-
-entity "Student" as Student {
-  *id : bigint <<PK>>
-  --
-  user_id : bigint <<FK, UQ>>
-  university : varchar(100)
-  student_id : varchar(50)?
-}
-
-entity "Landlord" as Landlord {
-  *id : bigint <<PK>>
-  --
-  user_id : bigint <<FK, UQ>>
-  national_id : varchar(50)
-  proof_of_property : file?
-}
-
-entity "Profile" as Profile {
-  *id : bigint <<PK>>
-  --
-  user_id : bigint <<FK, UQ>>
-  bio : text?
-  avatar : image?
-  phone : varchar(20)?
-  verified : bool
-  date_of_birth : date?
-  address : varchar(255)?
-  major : varchar(100)?
-  graduation_year : int?
-}
-
-entity "Property" as Property {
-  *id : uuid <<PK>>
-  --
-  landlord_id : bigint <<FK>>
-  property_number : varchar(50) <<UQ>>
-  name : varchar(200)
-  address : varchar(500)
-  city : varchar(100)
-  region : varchar(100)
-  property_type : varchar(50)
-  total_units : int
-  images : json?
-  is_active : bool
-}
-
-entity "PropertyAgent" as PropertyAgent {
-  *id : uuid <<PK>>
-  --
-  landlord_id : bigint <<FK>>
-  agent_id : bigint <<FK>>
-  property_id : uuid <<FK>>
-  commission_rate : decimal(5,2)?
-  status : varchar(20)
-  can_manage_tours : bool
-  can_review_applications : bool
-  can_approve_applications : bool
-  can_coordinate_maintenance : bool
-  can_conduct_inspections : bool
-}
-
-entity "Listing" as Listing {
-  *id : bigint <<PK>>
-  --
-  parent_property_id : uuid <<FK>>?
-  landlord_id : bigint <<FK>>
-  unit_number : varchar(50)?
-  description : text
-  address : varchar(300)
-  price : decimal(10,2)
-  bedrooms : int
-  bathrooms : decimal(3,1)
-  square_feet : int?
-  property_type : varchar(50)
-  unit_type : varchar(50)
-  amenities : json?
-  images : json?
-  status : varchar(20)
-  available_from : date?
-  lease_term : varchar(50)
-  verified : bool
-  featured : bool
-}
-
-entity "Booking" as Booking {
-  *id : bigint <<PK>>
-  --
-  student_id : bigint <<FK>>
-  listing_id : bigint <<FK>>
-  start_date : date?
-  end_date : date?
-  monthly_rent : decimal(10,2)
-  security_deposit : decimal(10,2)
-  status : varchar(20)
-}
-
-entity "PropertyTour" as PropertyTour {
-  *id : uuid <<PK>>
-  --
-  property_id : uuid <<FK>>
-  listing_id : bigint <<FK>>?
-  student_id : bigint <<FK>>
-  agent_id : bigint <<FK>>?
-  requested_dates : json
-  scheduled_date : datetime?
-  status : varchar(20)
-  student_interest_level : int?
-  units_shown : json?
-}
-
-entity "AgentRecommendation" as AgentRecommendation {
-  *id : uuid <<PK>>
-  --
-  booking_id : bigint <<FK, UQ>>
-  agent_id : bigint <<FK>>
-  property_id : uuid <<FK>>
-  rating : int
-  recommendation : varchar(20)
-  is_final_decision : bool
-  override_deadline : datetime?
-  landlord_overridden : bool
-}
-
-entity "PropertyInspection" as PropertyInspection {
-  *id : uuid <<PK>>
-  --
-  property_id : uuid <<FK>>
-  listing_id : bigint <<FK>>?
-  agent_id : bigint <<FK>>
-  tenant_id : bigint <<FK>>?
-  inspection_type : varchar(20)
-  inspection_scope : varchar(20)
-  scheduled_date : datetime
-  completed_date : datetime?
-  status : varchar(20)
-  checklist_data : json?
-  photos : json?
-}
-
-entity "AgentCommission" as AgentCommission {
-  *id : uuid <<PK>>
-  --
-  agent_id : bigint <<FK>>
-  booking_id : bigint <<FK>>
-  property_agent_id : uuid <<FK>>
-  property_id : uuid <<FK>>
-  amount : decimal(10,2)
-  commission_rate : decimal(5,2)
-  status : varchar(20)
-  paid_at : datetime?
-}
-
-entity "AuditLog" as AuditLog {
-  *id : uuid <<PK>>
-  --
-  user_id : bigint <<FK>>
-  property_id : uuid <<FK>>?
-  action : varchar(50)
-  details : json?
-  timestamp : datetime
-  ip_address : ip?
-}
-
-entity "AgentNotification" as AgentNotification {
-  *id : uuid <<PK>>
-  --
-  recipient_id : bigint <<FK>>
-  property_id : uuid <<FK>>?
-  property_agent_id : uuid <<FK>>?
-  tour_id : uuid <<FK>>?
-  recommendation_id : uuid <<FK>>?
-  inspection_id : uuid <<FK>>?
-  maintenance_request_id : bigint <<FK>>?
-  notification_type : varchar(50)
-  title : varchar(200)
-  message : text
-  metadata : json?
-  is_read : bool
-  read_at : datetime?
-}
-
-entity "MaintenanceRequest" as MaintenanceRequest {
-  *id : bigint <<PK>>
-  --
-  tenant_id : bigint <<FK>>
-  listing_id : bigint <<FK>>
-  property_id : uuid <<FK>>?
-  assigned_agent_id : bigint <<FK>>?
-  title : varchar(200)
-  description : text
-  priority : varchar(20)
-  status : varchar(20)
-  agent_inspection_photos : json?
-  estimated_cost : decimal(10,2)?
-  final_cost : decimal(10,2)?
-  landlord_payment_approved : bool
-}
-
-entity "PropertyDocument" as PropertyDocument {
-  *id : bigint <<PK>>
-  --
-  uploaded_by_id : bigint <<FK>>
-  listing_id : bigint <<FK>>
-  title : varchar(200)
-  document_type : varchar(20)
-  file : file
-}
-
-entity "Review" as Review {
-  *id : bigint <<PK>>
-  --
-  user_id : bigint <<FK>>
-  listing_id : bigint <<FK>>
-  rating : int
-  comment : text?
-  is_featured : bool
-}
-
-entity "Payment" as Payment {
-  *id : bigint <<PK>>
-  --
-  payer_id : bigint <<FK>>
-  payee_id : bigint <<FK>>
-  listing_id : bigint <<FK>>?
-  booking_id : bigint <<FK>>?
-  amount : decimal(10,2)
-  status : varchar(20)
-  payment_type : varchar(20)
-  reference : varchar(100) <<UQ>>
-  due_date : datetime?
-  paid_at : datetime?
-}
-
-entity "Escrow" as Escrow {
-  *id : bigint <<PK>>
-  --
-  payment_id : bigint <<FK, UQ>>
-  amount : decimal(10,2)
-  released : bool
-  released_at : datetime?
-}
-
-entity "Conversation" as Conversation {
-  *id : bigint <<PK>>
-  --
-  listing_id : bigint <<FK>>?
-  flagged_by_id : bigint <<FK>>?
-  conversation_type : varchar(20)
-  is_flagged : bool
-  is_archived : bool
-}
-
-entity "Message" as Message {
-  *id : bigint <<PK>>
-  --
-  conversation_id : bigint <<FK>>
-  sender_id : bigint <<FK>>
-  content : text
-  message_type : varchar(20)
-  attachment : file?
-  is_read : bool
-  is_flagged : bool
-}
-
-entity "ConversationParticipant" as ConversationParticipant {
-  *id : bigint <<PK>>
-  --
-  conversation_id : bigint <<FK>>
-  user_id : bigint <<FK>>
-  is_muted : bool
-  last_read_at : datetime
-}
-
-entity "SupportCategory" as SupportCategory {
-  *id : bigint <<PK>>
-  --
-  name : varchar(100) <<UQ>>
-  description : text?
-  is_active : bool
-}
-
-entity "SupportTicket" as SupportTicket {
-  *id : bigint <<PK>>
-  --
-  user_id : bigint <<FK>>
-  assigned_to_id : bigint <<FK>>?
-  category_id : bigint <<FK>>?
-  related_listing_id : bigint <<FK>>?
-  related_booking_id : bigint <<FK>>?
-  related_payment_id : bigint <<FK>>?
-  title : varchar(200)
-  ticket_type : varchar(20)
-  priority : varchar(10)
-  status : varchar(15)
-  tags : json?
-  due_date : datetime?
-  is_overdue : bool
-}
-
-entity "SupportMessage" as SupportMessage {
-  *id : bigint <<PK>>
-  --
-  ticket_id : bigint <<FK>>
-  sender_id : bigint <<FK>>
-  message_type : varchar(20)
-  content : text
-  attachment : file?
-  is_internal : bool
-  is_read : bool
-}
-
-entity "SupportTicketHistory" as SupportTicketHistory {
-  *id : bigint <<PK>>
-  --
-  ticket_id : bigint <<FK>>
-  changed_by_id : bigint <<FK>>
-  field_name : varchar(50)
-  old_value : text?
-  new_value : text?
-}
-
-entity "SupportKnowledgeBase" as SupportKnowledgeBase {
-  *id : bigint <<PK>>
-  --
-  category_id : bigint <<FK>>
-  created_by_id : bigint <<FK>>
-  title : varchar(200)
-  slug : slug <<UQ>>
-  is_published : bool
-  is_featured : bool
-  view_count : int
-}
-
-entity "Post" as Post {
-  *id : bigint <<PK>>
-  --
-  author_id : bigint <<FK>>
-  content : text
-  category : varchar(20)
-}
-
-entity "Like" as Like {
-  *id : bigint <<PK>>
-  --
-  user_id : bigint <<FK>>
-  post_id : bigint <<FK>>
+  email : varchar (unique)
+  role : varchar
+  phone : varchar
   created_at : datetime
 }
 
-entity "Comment" as Comment {
-  *id : bigint <<PK>>
+entity "users_student" as users_student {
+  * id : bigint
   --
-  author_id : bigint <<FK>>
-  post_id : bigint <<FK>>
-  content : text
+  user_id : FK (unique)
+  university : varchar
+  student_id : varchar
 }
 
-entity "Verification" as Verification {
-  *id : bigint <<PK>>
+entity "users_landlord" as users_landlord {
+  * id : bigint
   --
-  user_id : bigint <<FK>>
-  approver_id : bigint <<FK>>?
-  verification_type : varchar(30)
-  document : file
-  status : varchar(20)
-  rejection_reason : text?
+  user_id : FK (unique)
+  national_id : varchar
 }
 
-entity "PlatformSettings" as PlatformSettings {
-  *id : bigint <<PK>>
+entity "landlords_property" as landlords_property {
+  * id : uuid
   --
-  updated_by_id : bigint <<FK>>?
-  platform_fee : decimal(5,2)
-  max_applications_per_student : int
-  maintenance_response_time : int
-  auto_approval : bool
-  verification_required : bool
+  landlord_id : FK
+  property_number : varchar (unique)
+  name : varchar
+  city : varchar
+  region : varchar
 }
 
-entity "AdminActivityLog" as AdminActivityLog {
-  *id : bigint <<PK>>
+entity "listings_listing" as listings_listing {
+  * id : bigint
   --
-  admin_id : bigint <<FK>>
-  action : varchar(50)
-  target_model : varchar(50)
-  target_id : int
-  metadata : json?
+  parent_property_id : FK
+  landlord_id : FK
+  unit_number : varchar
+  price : decimal
+  status : varchar
 }
 
-User ||--|| Student
-User ||--|| Landlord
-User ||--|| Profile
+entity "listings_booking" as listings_booking {
+  * id : bigint
+  --
+  student_id : FK
+  listing_id : FK
+  start_date : date
+  end_date : date
+  status : varchar
+}
 
-User ||--o{ Property : landlord_id
-Property ||--o{ Listing : parent_property_id
-User ||--o{ Listing : landlord_id
-User ||--o{ Booking : student_id
-Listing ||--o{ Booking
+entity "landlords_propertytour" as landlords_propertytour {
+  * id : uuid
+  --
+  property_id : FK
+  listing_id : FK (nullable)
+  student_id : FK
+  scheduled_date : datetime
+  status : varchar
+}
 
-User ||--o{ PropertyAgent : landlord_id
-User ||--o{ PropertyAgent : agent_id
-Property ||--o{ PropertyAgent
+entity "payments_payment" as payments_payment {
+  * id : bigint
+  --
+  payer_id : FK
+  payee_id : FK
+  listing_id : FK (nullable)
+  booking_id : FK (nullable)
+  amount : decimal
+  payment_type : varchar
+  status : varchar
+  reference : varchar (unique)
+}
 
-Property ||--o{ PropertyTour
-Listing ||--o{ PropertyTour
-User ||--o{ PropertyTour : student_id
-User ||--o{ PropertyTour : agent_id
+entity "payments_escrow" as payments_escrow {
+  * id : bigint
+  --
+  payment_id : FK (unique)
+  amount : decimal
+  released : boolean
+}
 
-Booking ||--|| AgentRecommendation
-User ||--o{ AgentRecommendation : agent_id
-Property ||--o{ AgentRecommendation
-
-Property ||--o{ PropertyInspection
-Listing ||--o{ PropertyInspection
-User ||--o{ PropertyInspection : agent_id
-User ||--o{ PropertyInspection : tenant_id
-
-User ||--o{ AgentCommission : agent_id
-Booking ||--o{ AgentCommission
-PropertyAgent ||--o{ AgentCommission
-Property ||--o{ AgentCommission
-
-User ||--o{ AuditLog
-Property ||--o{ AuditLog
-
-User ||--o{ MaintenanceRequest : tenant_id
-Listing ||--o{ MaintenanceRequest
-Property ||--o{ MaintenanceRequest
-User ||--o{ MaintenanceRequest : assigned_agent_id
-
-User ||--o{ AgentNotification : recipient_id
-Property ||--o{ AgentNotification
-PropertyAgent ||--o{ AgentNotification
-PropertyTour ||--o{ AgentNotification
-AgentRecommendation ||--o{ AgentNotification
-PropertyInspection ||--o{ AgentNotification
-MaintenanceRequest ||--o{ AgentNotification
-
-User ||--o{ PropertyDocument : uploaded_by_id
-Listing ||--o{ PropertyDocument
-
-User ||--o{ Review
-Listing ||--o{ Review
-
-User ||--o{ Payment : payer_id
-User ||--o{ Payment : payee_id
-Listing ||--o{ Payment
-Booking ||--o{ Payment
-Payment ||--|| Escrow
-
-Listing ||--o{ Conversation
-User ||--o{ Conversation : flagged_by_id
-Conversation ||--o{ Message
-User ||--o{ Message : sender_id
-Conversation ||--o{ ConversationParticipant
-User ||--o{ ConversationParticipant
-
-User ||--o{ SupportTicket
-User ||--o{ SupportTicket : assigned_to_id
-SupportCategory ||--o{ SupportTicket
-Listing ||--o{ SupportTicket : related_listing_id
-Booking ||--o{ SupportTicket : related_booking_id
-Payment ||--o{ SupportTicket : related_payment_id
-SupportTicket ||--o{ SupportMessage
-User ||--o{ SupportMessage : sender_id
-SupportTicket ||--o{ SupportTicketHistory
-User ||--o{ SupportTicketHistory : changed_by_id
-SupportCategory ||--o{ SupportKnowledgeBase
-User ||--o{ SupportKnowledgeBase : created_by_id
-
-User ||--o{ Post : author_id
-User ||--o{ Like
-Post ||--o{ Like
-User ||--o{ Comment : author_id
-Post ||--o{ Comment
-
-User ||--o{ Verification : user_id
-User ||--o{ Verification : approver_id
-
-User ||--o{ PlatformSettings : updated_by_id
-User ||--o{ AdminActivityLog : admin_id
-
-note right of Conversation
-Conversation also has a direct M2M to User (participants),
-which creates an implicit join table in Django.
-end note
-
-note right of Message
-Message has an additional M2M read_by to User,
-which creates another implicit join table.
-end note
+users_user ||--|| users_student : profile
+users_user ||--|| users_landlord : profile
+users_user ||--o{ landlords_property : owns
+users_user ||--o{ listings_listing : landlord
+landlords_property ||--o{ listings_listing : contains
+users_user ||--o{ listings_booking : books
+listings_listing ||--o{ listings_booking : has
+landlords_property ||--o{ landlords_propertytour : tours
+listings_listing ||--o{ landlords_propertytour : for_unit
+users_user ||--o{ landlords_propertytour : requests
+users_user ||--o{ payments_payment : pays
+users_user ||--o{ payments_payment : receives
+listings_listing ||--o{ payments_payment : for_listing
+listings_booking ||--o{ payments_payment : for_booking
+payments_payment ||--|| payments_escrow : escrow
 
 @enduml

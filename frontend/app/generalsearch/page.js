@@ -56,6 +56,11 @@ function PropertyCard({ property }) {
               New
             </span>
           )}
+          {property.verified === false && (
+            <span className="bg-gradient-to-r from-red-500 to-red-600 text-white px-3 py-1 rounded-full text-xs font-bold shadow-lg">
+              Unverified
+            </span>
+          )}
         </div>
 
         {/* Price */}

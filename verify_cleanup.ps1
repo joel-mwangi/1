@@ -56,69 +56,25 @@ Write-Host ""
 Write-Host "🎨 Frontend Verification" -ForegroundColor Yellow
 Write-Host "----------------------" -ForegroundColor Yellow
 
-# Check for mock data comments
-Write-Host -NoNewline "Checking for mock data in verification page... "
-if (Select-String -Path "frontend/app/dashboard/agent/verification/page.js" -Pattern "Mock data for now" -Quiet) {
+# Check that agent dashboard pages are removed
+Write-Host -NoNewline "Checking that dashboard/agent pages are removed... "
+if (Test-Path "frontend/app/dashboard/agent") {
     Write-Host "❌ FOUND" -ForegroundColor Red
-    Write-Host "   Mock data comment should be removed" -ForegroundColor Red
+    Write-Host "   frontend/app/dashboard/agent should not exist" -ForegroundColor Red
     $issues++
 } else {
     Write-Host "✅ REMOVED" -ForegroundColor Green
 }
 
-Write-Host -NoNewline "Checking for mock data in students page... "
-if (Select-String -Path "frontend/app/dashboard/agent/students/page.js" -Pattern "Mock data for now" -Quiet) {
+# Check that frontend uses landlord API namespace
+Write-Host -NoNewline "Checking for stale /api/agents/ frontend calls... "
+$agentApiRefs = Get-ChildItem -Path "frontend" -Recurse -File | Select-String -Pattern "/api/agents/" -SimpleMatch
+if ($agentApiRefs) {
     Write-Host "❌ FOUND" -ForegroundColor Red
-    Write-Host "   Mock data comment should be removed" -ForegroundColor Red
+    Write-Host "   Replace /api/agents/ calls with /api/landlord/" -ForegroundColor Red
     $issues++
 } else {
-    Write-Host "✅ REMOVED" -ForegroundColor Green
-}
-
-Write-Host -NoNewline "Checking for mock data in landlords page... "
-if (Select-String -Path "frontend/app/dashboard/agent/landlords/page.js" -Pattern "Mock data for now" -Quiet) {
-    Write-Host "❌ FOUND" -ForegroundColor Red
-    Write-Host "   Mock data comment should be removed" -ForegroundColor Red
-    $issues++
-} else {
-    Write-Host "✅ REMOVED" -ForegroundColor Green
-}
-
-# Check for unused imports
-Write-Host -NoNewline "Checking for unused Users import... "
-if (Select-String -Path "frontend/app/dashboard/landlord/agents/page.js" -Pattern "Users," -Quiet) {
-    Write-Host "❌ FOUND" -ForegroundColor Red
-    Write-Host "   Users import should be removed (unused)" -ForegroundColor Red
-    $issues++
-} else {
-    Write-Host "✅ REMOVED" -ForegroundColor Green
-}
-
-Write-Host -NoNewline "Checking for unused MoreVertical import... "
-if (Select-String -Path "frontend/app/dashboard/landlord/agents/page.js" -Pattern "MoreVertical," -Quiet) {
-    Write-Host "❌ FOUND" -ForegroundColor Red
-    Write-Host "   MoreVertical import should be removed (unused)" -ForegroundColor Red
-    $issues++
-} else {
-    Write-Host "✅ REMOVED" -ForegroundColor Green
-}
-
-Write-Host -NoNewline "Checking for unused Image import... "
-if (Select-String -Path "frontend/app/dashboard/agent/verification/page.js" -Pattern "Image," -Quiet) {
-    Write-Host "❌ FOUND" -ForegroundColor Red
-    Write-Host "   Image import should be removed (unused)" -ForegroundColor Red
-    $issues++
-} else {
-    Write-Host "✅ REMOVED" -ForegroundColor Green
-}
-
-# Check for TODO comments (should be present)
-Write-Host -NoNewline "Checking for TODO comments in verification page... "
-if (Select-String -Path "frontend/app/dashboard/agent/verification/page.js" -Pattern "TODO:" -Quiet) {
-    Write-Host "✅ PRESENT" -ForegroundColor Green
-} else {
-    Write-Host "⚠️  MISSING" -ForegroundColor Yellow
-    Write-Host "   TODO comments should document required backend endpoints" -ForegroundColor Yellow
+    Write-Host "✅ CLEAN" -ForegroundColor Green
 }
 
 Write-Host ""
@@ -130,7 +86,7 @@ if ($issues -eq 0) {
     Write-Host ""
     Write-Host "Summary:"
     Write-Host "  • Backend: All dead code removed" -ForegroundColor Green
-    Write-Host "  • Frontend: All mock data removed" -ForegroundColor Green
+    Write-Host "  • Frontend: Agent dashboard removed" -ForegroundColor Green
     Write-Host "  • Imports: All unused imports cleaned" -ForegroundColor Green
     Write-Host "  • Logging: Properly implemented" -ForegroundColor Green
     Write-Host ""

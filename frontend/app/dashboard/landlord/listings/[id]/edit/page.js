@@ -1,4 +1,7 @@
 'use client';
+
+import { toast } from 'react-toastify';
+import { getApiErrorMessage, getFriendlyErrorMessage } from '@/utils/errorHandling';
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { useParams, useRouter } from 'next/navigation';
@@ -53,7 +56,7 @@ export default function EditListingPage() {
           'Authorization': `Bearer ${session.accessToken}`,
         },
       });
-      if (!response.ok) throw new Error('Failed to fetch listing');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
       const data = await response.json();
       setListing(data);
       setFormData({
@@ -71,7 +74,8 @@ export default function EditListingPage() {
       });
     } catch (error) {
       console.error('Error fetching listing:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -127,12 +131,13 @@ export default function EditListingPage() {
         body: JSON.stringify(formData),
       });
 
-      if (!response.ok) throw new Error('Failed to update listing');
+      if (!response.ok) throw new Error(await getApiErrorMessage(response, ''));
 
       router.push(`/dashboard/landlord/listings/${params.id}`);
     } catch (error) {
       console.error('Error updating listing:', error);
-      setError(error.message);
+      setError(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
+      toast.error(getFriendlyErrorMessage(error, 'Something went wrong. Please try again.'));
     } finally {
       setSaving(false);
     }
@@ -447,3 +452,4 @@ export default function EditListingPage() {
     </DashboardLayout>
   );
 }
+

@@ -173,13 +173,6 @@ class MaintenanceRequest(models.Model):
         ('cancelled', 'Cancelled'),
     ]
 
-    AGENT_URGENCY_CHOICES = [
-        ('low', 'Low'),
-        ('medium', 'Medium'),
-        ('high', 'High'),
-        ('emergency', 'Emergency'),
-    ]
-
     title = models.CharField(max_length=200)
     description = models.TextField()
     priority = models.CharField(max_length=20, choices=PRIORITY_CHOICES, default='medium')
@@ -191,16 +184,12 @@ class MaintenanceRequest(models.Model):
     scheduled_at = models.DateTimeField(null=True, blank=True)
     completed_date = models.DateTimeField(null=True, blank=True)
 
-    # Agent coordination fields
+    # Property context fields
     property = models.ForeignKey('agents.Property', on_delete=models.SET_NULL, null=True, blank=True, related_name='maintenance_requests')
-    assigned_agent = models.ForeignKey('users.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='maintenance_tickets')
-    agent_inspection_photos = models.JSONField(default=list, blank=True)
-    agent_urgency_level = models.CharField(max_length=20, choices=AGENT_URGENCY_CHOICES, null=True, blank=True)
     service_provider_name = models.CharField(max_length=255, blank=True)
     service_provider_contact = models.CharField(max_length=50, blank=True)
     estimated_cost = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     final_cost = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
-    agent_notes = models.TextField(blank=True)
     landlord_payment_approved = models.BooleanField(default=False)
 
     def __str__(self):
